@@ -17,7 +17,7 @@ bun test
 bun run build     # outputs dist/ + scripts/
 ```
 
-Detailed dev setup is in [LOCAL_SETUP.md](LOCAL_SETUP.md) (gitignored locally — see the `.gitignore`).
+Day-to-day commands are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Code conventions
 
@@ -69,6 +69,7 @@ Significant choices live in `docs/decisions/NNN-title.md` (ADR format). Existing
 
 - [001 — libSQL over better-sqlite3](docs/decisions/001-libsql-over-better-sqlite3.md)
 - [002 — Async compression via detached workers](docs/decisions/002-async-compression.md)
+- [Full list](docs/decisions/README.md)
 
 Write one whenever a PR rules something out permanently or makes a load-bearing change.
 

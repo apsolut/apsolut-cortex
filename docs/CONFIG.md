@@ -1,6 +1,6 @@
 # Configuration
 
-> M8 will audit and trim this list. Today there are ~21 `APSOLUT_CORTEX_*` env vars; M8 will hard-code most to sane defaults and expose ~5 at the top level.
+> Most people never set any of these. A later release may trim the list.
 
 Authoritative source: [`src/config.ts`](../src/config.ts). Grouped by concern:
 
@@ -33,9 +33,9 @@ Authoritative source: [`src/config.ts`](../src/config.ts). Grouped by concern:
 - `APSOLUT_CORTEX_MANUAL_WEIGHT` — `1.2` — initial weight for explicit `memory_store` calls.
 
 **Range-linked memories (M4)**
-- `APSOLUT_CORTEX_RAW_RETENTION_DAYS` — `90` — days to keep `raw_messages` rows. Enforced on `SessionEnd` since 0.14.0: rows older than this are deleted regardless of whether a memory still points at them (`memory_recall` then reports the window as pruned). `<private>…</private>` blocks are stripped before a raw message is stored at all.
+- `APSOLUT_CORTEX_RAW_RETENTION_DAYS` — `90` — days to keep `raw_messages` rows. Enforced on `SessionEnd` since 0.14.0: older rows are deleted, except those a `proven` or `canonical` memory was made from. For other memories, `memory_recall` then reports the window as pruned. `<private>…</private>` blocks are stripped before a raw message is stored at all.
 
-**In-session compression (M6 — only active with `install-hooks`)**
+**In-session compression (registered by `init`)**
 - `APSOLUT_CORTEX_OBSERVE_THRESHOLD` — `30000` — conversation tokens that fire a background compression run from `PostToolUse`.
 - `APSOLUT_CORTEX_OBSERVE_BLOCK_MULT` — `1.2` — synchronous compression kicks in at `THRESHOLD × this` (default 36000) as a last-resort safety net.
 - `APSOLUT_CORTEX_REFLECT_THRESHOLD` — `40000` — when this session's memories collectively exceed this token count, the reflector layer condenses them into denser meta-memories on `SessionEnd`.
