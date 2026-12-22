@@ -96,11 +96,12 @@ function envStr(key, fallback) {
   const val = process.env[key]?.trim();
   return val ? val : fallback;
 }
-var CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL, CORTEX_DUPLICATE_THRESHOLD, CORTEX_DECAY_DAYS, CORTEX_DECAY_OBSERVED, CORTEX_DECAY_VALIDATED, CORTEX_PRUNE_WEIGHT, CORTEX_RRF_K, CORTEX_MMR_LAMBDA, CORTEX_SEARCH_LIMIT_MAX, CORTEX_SEARCH_MULTIPLIER, CORTEX_WEIGHT_ALPHA, CORTEX_PROMOTE_WEIGHT, CORTEX_PROMOTE_USES, CORTEX_BUMP_BOOST, CORTEX_WEIGHT_CAP, CORTEX_CORRECTION_WEIGHT, CORTEX_MANUAL_WEIGHT, CORTEX_RAW_RETENTION_DAYS, CORTEX_UNPROCESSED_BATCH, CORTEX_RECALL_TOKEN_BUDGET, CORTEX_OBSERVE_THRESHOLD, CORTEX_OBSERVE_BLOCK_MULT, CORTEX_REFLECT_THRESHOLD, CORTEX_INJECT_MIN_WEIGHT;
+var CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL, CORTEX_DUPLICATE_THRESHOLD, CORTEX_RELATED_THRESHOLD, CORTEX_DECAY_DAYS, CORTEX_DECAY_OBSERVED, CORTEX_DECAY_VALIDATED, CORTEX_PRUNE_WEIGHT, CORTEX_RRF_K, CORTEX_MMR_LAMBDA, CORTEX_SEARCH_LIMIT_MAX, CORTEX_SEARCH_MULTIPLIER, CORTEX_WEIGHT_ALPHA, CORTEX_PROMOTE_WEIGHT, CORTEX_PROMOTE_USES, CORTEX_BUMP_BOOST, CORTEX_WEIGHT_CAP, CORTEX_CORRECTION_WEIGHT, CORTEX_MANUAL_WEIGHT, CORTEX_RAW_RETENTION_DAYS, CORTEX_UNPROCESSED_BATCH, CORTEX_RECALL_TOKEN_BUDGET, CORTEX_OBSERVE_THRESHOLD, CORTEX_OBSERVE_BLOCK_MULT, CORTEX_REFLECT_THRESHOLD, CORTEX_INJECT_MIN_WEIGHT;
 var init_config = __esm(() => {
   CORTEX_ANTHROPIC_MODEL = envStr("APSOLUT_CORTEX_ANTHROPIC_MODEL", "claude-haiku-4-5-20251001");
   CORTEX_OLLAMA_MODEL = envStr("APSOLUT_CORTEX_OLLAMA_MODEL", "qwen2.5-coder:7b");
   CORTEX_DUPLICATE_THRESHOLD = envNum("APSOLUT_CORTEX_DUPLICATE_THRESHOLD", 0.92);
+  CORTEX_RELATED_THRESHOLD = envNum("APSOLUT_CORTEX_RELATED_THRESHOLD", 0.35);
   CORTEX_DECAY_DAYS = envNum("APSOLUT_CORTEX_DECAY_DAYS", 7);
   CORTEX_DECAY_OBSERVED = envNum("APSOLUT_CORTEX_DECAY_OBSERVED", 0.95);
   CORTEX_DECAY_VALIDATED = envNum("APSOLUT_CORTEX_DECAY_VALIDATED", 0.98);
@@ -417,6 +418,26 @@ var init__006_decay_clock = __esm(() => {
   _006_decay_clock_default = migration6;
 });
 
+// src/migrations/007-supersession.ts
+var migration7, _007_supersession_default;
+var init__007_supersession = __esm(() => {
+  migration7 = {
+    name: "007-supersession",
+    async up(client) {
+      const cols = await client.execute("PRAGMA table_info(memories)");
+      const have = new Set(cols.rows.map((r) => r.name));
+      if (!have.has("valid_to")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN valid_to INTEGER");
+      }
+      if (!have.has("superseded_by")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN superseded_by TEXT");
+      }
+      await client.execute("CREATE INDEX IF NOT EXISTS idx_mem_superseded_by ON memories(superseded_by)");
+    }
+  };
+  _007_supersession_default = migration7;
+});
+
 // src/migrations/runner.ts
 async function runMigrations(client, migrations = MIGRATIONS) {
   await ensureMigrationsTable(client);
@@ -507,13 +528,15 @@ var init_runner = __esm(() => {
   init__004_memory_tags();
   init__005_observation_prompt_id();
   init__006_decay_clock();
+  init__007_supersession();
   MIGRATIONS = [
     _001_initial_schema_default,
     _002_range_linked_memories_default,
     _003_raw_messages_default,
     _004_memory_tags_default,
     _005_observation_prompt_id_default,
-    _006_decay_clock_default
+    _006_decay_clock_default,
+    _007_supersession_default
   ];
 });
 
