@@ -173,7 +173,7 @@ never presented to Claude as a live directive.
 Hooks fire across the Claude Code session lifecycle:
 
 **Session start**
-- Last session summary injected
+- Recap of the last session injected: what was done, what is unfinished, what comes next
 - Top relevant memories loaded
 - First session shows an onboarding guide
 
@@ -415,6 +415,11 @@ before anything is sent to a compression provider**, so marked text cannot be
 summarized into a memory either. A message that is private in its entirety is
 skipped. An *unterminated* `<private>` discards everything after the tag:
 nothing marks where the secret ends, so the tail is treated as part of it.
+
+Credentials are replaced with `[redacted]` at the same point: known key formats,
+private keys, bearer tokens, passwords in URLs, and values of variables such as
+`API_KEY` or `DB_PASSWORD`. This works on patterns and cannot catch every secret,
+so keep using `<private>` for anything sensitive.
 
 Rows older than `APSOLUT_CORTEX_RAW_RETENTION_DAYS` (90) are deleted at session
 end, except where they are the source range of a `proven` or `canonical`

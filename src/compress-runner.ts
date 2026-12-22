@@ -94,7 +94,10 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
     category: null,
   }));
 
-  const compression = await compressSession(observations, projectName);
+  // A long session is compressed in windows, so each one extends the recap.
+  const row = await db.execute({ sql: "SELECT summary FROM sessions WHERE id = ?", args: [sessionId] });
+  const recap = (row.rows[0]?.summary as string | null) ?? undefined;
+  const compression = await compressSession(observations, projectName, recap);
   if (!compression) {
     return {
       raw_persisted: transcript.length,
@@ -104,7 +107,8 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
       failed: true,
     };
   }
-  const { memories } = compression;
+  const { memories, summary } = compression;
+  if (summary) await upsertSession(db, { id: sessionId, project_id: projectId, summary });
 
   // 4) Insert memories with the source range, dedup by embedding.
   const added: StoredMemory[] = [];

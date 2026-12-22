@@ -13,6 +13,7 @@ apsolut-cortex stores conversation excerpts, project metadata, and (optionally) 
 - A path where a malicious tool output, transcript, or filename leads to code execution outside the intended sandbox.
 - A way to make any cortex command silently overwrite the user's `memory.db` without going through `backup` / `restore`.
 - Any path that exposes `<private>` tag contents that should have been stripped before storage.
+- A common credential format that is stored or sent without being redacted.
 
 Out of scope:
 

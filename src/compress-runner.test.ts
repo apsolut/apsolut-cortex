@@ -114,3 +114,46 @@ describe("compressSession with zero observations", () => {
     expect(result?.summary).toBe("");
   });
 });
+
+describe("session recap", () => {
+  test("comes from the transcript, and each window extends the last", async () => {
+    const prompts: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        prompts.push(((await req.json()) as { prompt: string }).prompt);
+        return Response.json({ response: JSON.stringify({ memories: [], summary: `recap ${prompts.length}` }) });
+      },
+    });
+    const host = process.env.OLLAMA_HOST;
+    process.env.OLLAMA_HOST = `http://127.0.0.1:${server.port}`;
+    try { unlinkSync(BREAKER_PATH); } catch {}
+    const db = await freshDb();
+    try {
+      const sid = newSessionId("recap");
+      testSessions.push(sid);
+      const transcriptPath = join(tmpDir, `${sid}.jsonl`);
+      const line = (content: string) => JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n";
+      const key = "sk-ant-api03-" + "aB3dE5fG7h".repeat(3);
+      const args = { db, sessionId: sid, projectId: "p-recap", projectName: "t", transcriptPath, source: "session-end" as const };
+      await upsertProject(db, { id: "p-recap", name: "t" });
+
+      writeFileSync(transcriptPath, line(`build the export with ${key}`));
+      await compressSlice(args);
+      writeFileSync(transcriptPath, line("build the export") + line("now add PDF"));
+      await compressSlice(args);
+
+      expect(prompts[0]).toContain("build the export");
+      expect(prompts[0]).not.toContain(key);
+      expect(prompts[1]).toContain("recap 1");
+      const row = await db.execute({ sql: "SELECT summary FROM sessions WHERE id = ?", args: [sid] });
+      expect(row.rows[0]?.summary).toBe("recap 2");
+      const raw = await db.execute("SELECT content FROM raw_messages");
+      expect(JSON.stringify(raw.rows)).not.toContain(key);
+    } finally {
+      process.env.OLLAMA_HOST = host;
+      server.stop(true);
+      db.close();
+    }
+  });
+});

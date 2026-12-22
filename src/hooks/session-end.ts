@@ -155,7 +155,9 @@ async function main() {
         id: sessionId,
         project_id: project.id,
         ended_at: Date.now(),
-        summary: summary || undefined,
+        // These observations are mostly errors, and may come from older sessions.
+        // The transcript pass below writes the real recap.
+        summary: transcriptPath ? undefined : summary || undefined,
         memories_stored: added.length,
       });
 
@@ -229,6 +231,14 @@ async function main() {
           releaseLock(sessionId, token);
         }
       }
+    }
+
+    if (transcriptPath && summary) {
+      // No recap from the transcript (provider failed, or it was empty).
+      await db.execute({
+        sql: "UPDATE sessions SET summary = ? WHERE id = ? AND (summary IS NULL OR summary = '')",
+        args: [summary, sessionId],
+      });
     }
 
     if (compressionFailed) {

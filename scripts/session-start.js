@@ -788,12 +788,17 @@ async function main() {
       args: [project.id]
     });
     const sessionCount = sessionCountResult.rows[0]?.n ?? 0;
+    const lastSessionResult = await db.execute({
+      sql: "SELECT summary, COALESCE(ended_at, started_at) AS ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL ORDER BY 2 DESC LIMIT 1",
+      args: [project.id]
+    });
+    const lastSession = lastSessionResult.rows[0];
     const out = [];
     out.push(top());
     out.push(em());
     out.push(ln(center(`[apsolut-cortex]  ${project.name}`, W - 4)));
     out.push(em());
-    if (memCount === 0) {
+    if (memCount === 0 && !lastSession) {
       out.push(sep());
       out.push(ln("Welcome! apsolut-cortex gives you persistent"));
       out.push(ln("memory. It learns from sessions automatically."));
@@ -826,11 +831,6 @@ async function main() {
       out.push(bot());
     } else {
       out.push(sep());
-      const lastSessionResult = await db.execute({
-        sql: "SELECT summary, ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL ORDER BY ended_at DESC LIMIT 1",
-        args: [project.id]
-      });
-      const lastSession = lastSessionResult.rows[0];
       if (lastSession?.summary) {
         out.push(ln(`Last session (${formatAgo(lastSession.ended_at)}): recap below`));
         out.push(sep());

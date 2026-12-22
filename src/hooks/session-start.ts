@@ -134,6 +134,13 @@ async function main() {
     });
     const sessionCount = sessionCountResult.rows[0]?.n as number ?? 0;
 
+    // Last session summary. A session that was killed has no ended_at.
+    const lastSessionResult = await db.execute({
+      sql: "SELECT summary, COALESCE(ended_at, started_at) AS ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL ORDER BY 2 DESC LIMIT 1",
+      args: [project.id],
+    });
+    const lastSession = lastSessionResult.rows[0] as unknown as { summary: string; ended_at: number } | undefined;
+
     const out: string[] = [];
 
     // Header — always shown
@@ -142,7 +149,7 @@ async function main() {
     out.push(ln(center(`[apsolut-cortex]  ${project.name}`, W - 4)));
     out.push(em());
 
-    if (memCount === 0) {
+    if (memCount === 0 && !lastSession) {
       // ── First time / no memories yet ── show onboarding
       out.push(sep());
       out.push(ln("Welcome! apsolut-cortex gives you persistent"));
@@ -177,13 +184,6 @@ async function main() {
     } else {
       // ── Returning session ── show context
       out.push(sep());
-
-      // Last session summary
-      const lastSessionResult = await db.execute({
-        sql: "SELECT summary, ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL ORDER BY ended_at DESC LIMIT 1",
-        args: [project.id],
-      });
-      const lastSession = lastSessionResult.rows[0] as unknown as { summary: string; ended_at: number } | undefined;
 
       // The recap itself is emitted framed, after the box — it is
       // model-authored text derived from tool output, so it carries the same

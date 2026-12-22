@@ -19,11 +19,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `APSOLUT_CORTEX_RELATED_THRESHOLD` (default 0.35).
 - `apsolut-cortex claude [args]` starts Claude Code with the compression key set, resolving a 1Password reference from `.env.local` if there is one.
 - `APSOLUT_CORTEX_ANTHROPIC_API_KEY`, a key only cortex reads. `ANTHROPIC_API_KEY` still works, but Claude Code also uses it in place of a subscription once approved.
+- **Credentials are redacted automatically** before anything is stored, logged or sent to a compression provider: known key formats, private keys, bearer tokens, passwords in URLs, and values of variables such as `*_TOKEN` or `*_PASSWORD`. Rows stored by earlier versions are not rewritten, but are redacted when sent.
 - [Guide](docs/OTHER-TOOLS.md) to using the same memory from Codex, Antigravity and Grok.
 
 ### Fixed
 - **Session-end compression had no timeout of its own.** Claude Code's docs give `SessionEnd` hooks 1.5 seconds by default, which is too short for a model call; observations from a cancelled run roll over to the next session. The hook now asks for 60 s. Plugin installs must also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
 - `memory_contradict` stored `<private>` text from a correction.
+- **The session recap described the wrong thing.** It was written from captured errors only, and the one covering the conversation was discarded. It now says what was done, what is unfinished and what comes next, covers long sessions from start to end, and is shown even when no memories were stored.
 - `init` and `doctor` run from Git Bash no longer claim that Git has no bash.
 
 ### Security

@@ -46,6 +46,7 @@ import {
 } from "./db.js";
 import { runMigrations } from "./migrations/runner.js";
 import { getLastRetrieval, logCorrection } from "./logs.js";
+import { stripPrivate } from "./privacy.js";
 import { embed } from "./embed.js";
 import { anthropicKey, CORTEX_CORRECTION_WEIGHT } from "./config.js";
 import { snapshot, listBackups, restore, reencryptToKey, reencryptUnsupportedReason, BACKUP_DIR } from "./backup.js";
@@ -664,7 +665,7 @@ async function migrate() {
 async function correctCmd(args: string[]) {
   const withIdx = args.findIndex((a) => a === "--with");
   const correctionText =
-    withIdx >= 0 && args[withIdx + 1] ? args.slice(withIdx + 1).join(" ") : null;
+    withIdx >= 0 && args[withIdx + 1] ? stripPrivate(args.slice(withIdx + 1).join(" ")) : null;
 
   const last = getLastRetrieval();
   if (!last) {
