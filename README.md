@@ -2,9 +2,9 @@
 
 > [!IMPORTANT]
 > **Set up a compression provider**, or cortex will capture observations but never
-> turn them into memories. Either put `APSOLUT_CORTEX_ANTHROPIC_API_KEY` under
-> `env` in `~/.claude/settings.json` ([details, and 1Password](#where-to-put-the-key)),
-> or run [Ollama](docs/OLLAMA.md) locally.
+> turn them into memories. Either [set `APSOLUT_CORTEX_ANTHROPIC_API_KEY`](#where-to-put-the-key),
+> ideally as a 1Password reference, or run [Ollama](docs/OLLAMA.md) locally.
+> Never commit a key.
 
 > **Persistent memory for Claude Code.** Corrections, decisions, and patterns that survive across sessions — so Claude stops repeating mistakes and forgetting what you decided last week.
 
@@ -77,8 +77,8 @@ Restart Claude Code. Done.
   nice-to-have: memories are *made* by summarizing captured observations, so
   without a provider you get capture and no memories. Nothing is lost
   meanwhile — the backlog compresses once a provider appears.
-  **Put the key in `~/.claude/settings.json` under `env`, not in your shell
-  profile** — hooks inherit Claude Code's environment, not `.zshrc`. See
+  **Keep the key in 1Password and start with `apsolut-cortex claude`, rather than
+  exporting it in your shell profile** — hooks inherit Claude Code's environment, not `.zshrc`. See
   [Where to put the key](#where-to-put-the-key).
 - **On Windows**, hooks run through Git Bash. Slim/MinGit installs need one extra
   setting — see [Troubleshooting](#troubleshooting) (or just run
@@ -303,22 +303,9 @@ Claude Code, so they inherit *its* environment, not your interactive shell's. A
 key that works perfectly in your terminal can be invisible to the hook that
 needs it, and the only symptom is memories never appearing.
 
-Put it in Claude Code's own settings instead — `~/.claude/settings.json`:
-
-```json
-{
-  "env": {
-    "APSOLUT_CORTEX_ANTHROPIC_API_KEY": "sk-ant-..."
-  }
-}
-```
-
-**Prefer `APSOLUT_CORTEX_ANTHROPIC_API_KEY` over `ANTHROPIC_API_KEY`.** Both work
-for cortex, but Claude Code reads the second one too: once you approve it, your
-sessions are billed to that key instead of your subscription.
-
-**With 1Password**, keep a reference instead of the key. Put this in
-`~/.apsolut-cortex/.env.local` (or `.env.local` in a cortex checkout):
+**Recommended: 1Password.** Keep a reference, so the key itself is never in a
+file. Put this in `~/.apsolut-cortex/.env.local` (or `.env.local` in a cortex
+checkout):
 
 ```
 APSOLUT_CORTEX_ANTHROPIC_API_KEY="op://<vault>/<item>/<field>"
@@ -332,6 +319,24 @@ apsolut-cortex claude              # extra arguments go to Claude Code, e.g. --r
 
 It reads that one variable, resolves it with the 1Password CLI, and sets it for
 that Claude Code process only. Needs `op` installed and signed in.
+
+**Without 1Password**, set it in `~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "APSOLUT_CORTEX_ANTHROPIC_API_KEY": "sk-ant-..."
+  }
+}
+```
+
+> [!WARNING]
+> This stores the key as plain text. Never commit that file, for example through
+> a dotfiles repo, and never put the key in a project's `.claude/settings.json`.
+
+**Prefer `APSOLUT_CORTEX_ANTHROPIC_API_KEY` over `ANTHROPIC_API_KEY`.** Both work
+for cortex, but Claude Code reads the second one too: once you approve it, your
+sessions are billed to that key instead of your subscription.
 
 Then `apsolut-cortex doctor` will confirm the hooks can see it. (Ollama needs
 nothing here: it is reached over HTTP, not through the environment.)
@@ -365,7 +370,7 @@ people never set one. The five most commonly tweaked:
 
 | Env var | Default | What it does |
 |---|---|---|
-| `APSOLUT_CORTEX_ANTHROPIC_API_KEY` | _(unset)_ | Primary compression provider (Haiku). `ANTHROPIC_API_KEY` also works, but Claude Code may bill your sessions to it. Without it, falls back to Ollama; without either, no memories are formed. Set it in `~/.claude/settings.json` → `env`, not your shell profile. |
+| `APSOLUT_CORTEX_ANTHROPIC_API_KEY` | _(unset)_ | Primary compression provider (Haiku). `ANTHROPIC_API_KEY` also works, but Claude Code may bill your sessions to it. Without it, falls back to Ollama; without either, no memories are formed. See [Where to put the key](#where-to-put-the-key). |
 | `APSOLUT_CORTEX_UNPROCESSED_BATCH` | `50` | Stale observations carried into compression per session end. Raise to drain a backlog faster. |
 | `APSOLUT_CORTEX_OBSERVE_THRESHOLD` | `30000` | Conversation tokens that fire mid-session compression. |
 | `APSOLUT_CORTEX_DECAY_DAYS` | `7` | Days unused before a memory's weight starts decaying, and the length of one decay window (decay applies at most once per window, per memory). |

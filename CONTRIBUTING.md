@@ -34,6 +34,16 @@ Detailed dev setup is in [LOCAL_SETUP.md](LOCAL_SETUP.md) (gitignored locally â€
 - For tests that need the keychain, use a unique per-test service name (`apsolut-cortex-test-${process.pid}-${Date.now()}`) and clean up in `afterAll`. See `src/keyring.test.ts` for the pattern.
 - Coverage isn't tracked yet; the bar is "the new code has at least one test that would catch the bug it was written to fix."
 
+## Secrets
+
+Never commit a key, not even briefly. Turn on the commit check once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It blocks API keys, private keys and `.env` files, and CI runs the same check over the full history. Fake keys in tests must stay short (under 40 characters after `sk-`).
+
 ## Migrations
 
 Schema changes go into `src/migrations/NNN-name.ts` and get registered in `src/migrations/runner.ts`. Every migration must be safe to run against a populated production DB â€” use `CREATE TABLE IF NOT EXISTS`, PRAGMA-check before `ALTER TABLE ADD COLUMN`, and never `DROP COLUMN` without a clear rollback story.

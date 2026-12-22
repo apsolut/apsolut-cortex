@@ -27,6 +27,14 @@ jobs:
       # but produces a broken tarball is the failure mode this catches.
       - run: npm pack --dry-run
 
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: sh .githooks/check-secrets --history
+
   audit:
     runs-on: ubuntu-latest
     steps:
