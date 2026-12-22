@@ -26,7 +26,12 @@ Two routes set them:
 
 The second route is a guess, so it is boxed in: it can only name pairs it was
 offered, it cannot retire `proven` or `canonical` memories, any failure retires
-nothing, and `apsolut-cortex reinstate <id>` undoes it.
+nothing, and `apsolut-cortex reinstate` lists what was retired and undoes it.
+
+Wrong is not the same as outdated: a memory that was never true is still deleted,
+and `memory_contradict(id, correction)` stores the right one in its place.
+Deleting a replacement brings back what it replaced; a replacement that merely
+ages out does not.
 
 ## Rejected
 
@@ -39,7 +44,7 @@ nothing, and `apsolut-cortex reinstate <id>` undoes it.
 
 - One more model call per compression that stores memories with close neighbours.
 - `SessionEnd` now registers a 60 s timeout. Claude Code's default there is
-  1.5 s, which cancelled compression mid-call. Existing projects must re-run
+  documented as 1.5 s, too short for a model call. Existing projects must re-run
   `init`. Timeouts on plugin-provided hooks do not raise that budget, so plugin
   installs need `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
 - How well a given model judges replacements is not measured. The eval checks

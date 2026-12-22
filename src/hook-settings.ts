@@ -55,7 +55,7 @@ export function isCortexEntry(e: unknown): boolean {
  * critical path; older versions ignore the field and run them synchronously as
  * before. SessionStart and UserPromptSubmit stay sync — they return context
  * output. SessionEnd needs an explicit timeout: Claude Code's default for that
- * event is 1.5 s, which cancels compression mid-call; 60 s is its maximum.
+ * event is documented as 1.5 s, too short for a model call; 60 s is its maximum.
  * PreCompact uses asyncRewake so a failed emergency capture wakes
  * Claude instead of dying silently.
  */

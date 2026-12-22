@@ -9,7 +9,7 @@
  */
 
 import type { Client } from "@libsql/client";
-import { findRelated, supersedeMemory, type RelatedMemory } from "./db.js";
+import { findRelated, supersedeMemory, MAX_RELATED, type RelatedMemory } from "./db.js";
 import { judgeReplacements, type ReplacementCandidate } from "./compress.js";
 
 export interface StoredMemory {
@@ -31,9 +31,12 @@ export async function retireReplaced(
 
   for (const m of stored) {
     if (!m.embedding) continue;
-    for (const old of await findRelated(db, projectId, m.embedding)) {
-      // proven/canonical were vouched for by the user; a model does not overrule that.
-      if (batch.has(old.id) || old.trust === "proven" || old.trust === "canonical") continue;
+    // proven/canonical were vouched for by the user; a model does not overrule that.
+    // Filter before cutting, or a batch on one topic crowds out what it replaces.
+    const older = (await findRelated(db, projectId, m.embedding)).filter(
+      (old) => !batch.has(old.id) && old.trust !== "proven" && old.trust !== "canonical"
+    );
+    for (const old of older.slice(0, MAX_RELATED)) {
       pairs.push({ newId: m.id, newContent: m.content, old });
     }
   }

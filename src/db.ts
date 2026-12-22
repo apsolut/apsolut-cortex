@@ -868,6 +868,43 @@ export async function supersedeMemory(
   return result.rowsAffected > 0;
 }
 
+/**
+ * Delete a wrong memory in favour of its correction. Whatever the wrong one had
+ * replaced now points at the correction rather than coming back.
+ */
+export async function correctMemory(
+  db: DbConn,
+  wrongId: string,
+  correctionId: string,
+  projectId: string
+): Promise<boolean> {
+  await db.execute({
+    sql: "UPDATE memories SET superseded_by = ? WHERE superseded_by = ? AND project_id = ?",
+    args: [correctionId, wrongId, projectId],
+  });
+  return deleteMemory(db, wrongId, projectId);
+}
+
+/** Replaced memories of a project, latest first, with what replaced them. */
+export async function listReplaced(
+  db: DbConn,
+  projectId: string
+): Promise<Array<{ id: string; content: string; valid_to: number; replacement: string | null }>> {
+  const result = await db.execute({
+    sql: `SELECT m.id, m.content, m.valid_to, n.content AS replacement
+          FROM memories m LEFT JOIN memories n ON n.id = m.superseded_by
+          WHERE m.project_id = ? AND m.valid_to IS NOT NULL
+          ORDER BY m.valid_to DESC`,
+    args: [projectId],
+  });
+  return result.rows.map((r) => ({
+    id: r.id as string,
+    content: r.content as string,
+    valid_to: r.valid_to as number,
+    replacement: r.replacement as string | null,
+  }));
+}
+
 /** Undo a supersession. False when the memory is missing or already current. */
 export async function restoreMemory(db: DbConn, id: string): Promise<boolean> {
   const result = await db.execute({
@@ -895,14 +932,17 @@ export interface RelatedMemory {
   trust: TrustLevel;
 }
 
-/** Current memories close enough in topic that a new one might replace them. */
+/** Rows scanned for related memories; callers filter before cutting to MAX_RELATED. */
+const RELATED_SCAN = 50;
+export const MAX_RELATED = 4;
+
+/** Current memories close enough in topic that a new one might replace them, nearest first. */
 export async function findRelated(
   db: DbConn,
   projectId: string,
-  embedding: Float32Array,
-  limit = 4
+  embedding: Float32Array
 ): Promise<RelatedMemory[]> {
-  const near = await searchVector(db, projectId, embedding, limit);
+  const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
   return near
     .filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD)
     .map(({ id, content, trust }) => ({ id, content, trust }));
@@ -988,6 +1028,8 @@ export async function decayAndPrune(
     ],
   });
 
+  // Unlike an explicit delete, aging out does not say the replacement was wrong,
+  // so what it replaced stays retired.
   const pruneResult = await db.execute({
     sql: `DELETE FROM memories
           WHERE project_id = ? AND weight < ?

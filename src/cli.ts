@@ -41,6 +41,7 @@ import {
   setMemoryEmbedding,
   countUnprocessedObservations,
   restoreMemory,
+  listReplaced,
 } from "./db.js";
 import { runMigrations } from "./migrations/runner.js";
 import { getLastRetrieval, logCorrection } from "./logs.js";
@@ -733,8 +734,19 @@ async function demoteCmd(id: string | undefined) {
 }
 
 async function reinstateCmd(id: string | undefined) {
-  if (!id) { console.log("[apsolut-cortex] usage: apsolut-cortex reinstate <memory-id>"); return; }
   const db = await getDb();
+  if (!id) {
+    if (!existsSync(PROJECT_CONFIG)) { console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init"); return; }
+    const project = JSON.parse(readFileSync(PROJECT_CONFIG, "utf-8"));
+    const replaced = await listReplaced(db, project.id);
+    console.log(`[apsolut-cortex] ${replaced.length} replaced memories in ${project.name}. Bring one back with: apsolut-cortex reinstate <memory-id>`);
+    for (const r of replaced) {
+      console.log(`\n  ${r.id}  (${new Date(r.valid_to).toISOString().slice(0, 10)})`);
+      console.log(`    was: ${r.content}`);
+      console.log(`    now: ${r.replacement ?? "(replacement no longer stored)"}`);
+    }
+    return;
+  }
   if (await restoreMemory(db, id)) console.log(`[apsolut-cortex] ✓ Reinstated ${id}. It is returned by search again.`);
   else { console.log(`[apsolut-cortex] No replaced memory found with id "${id}".`); process.exitCode = 1; }
 }

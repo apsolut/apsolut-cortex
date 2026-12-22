@@ -164,11 +164,6 @@ async function main() {
       tx.close();
     }
 
-    const retired = await retireReplaced(db, project.id, added);
-    if (retired > 0) {
-      console.error(`[apsolut-cortex] ${retired} outdated memories replaced`);
-    }
-
     // A backlog that outlives this session is normal (recovery is batched),
     // but it should be visible rather than implied.
     const backlog = await countUnprocessedObservations(db, project.id);
@@ -238,6 +233,12 @@ async function main() {
 
     if (compressionFailed) {
       console.log(JSON.stringify({ systemMessage: "apsolut-cortex: session compression failed (no provider available) — observations kept for next session. Set ANTHROPIC_API_KEY or run Ollama." }));
+    }
+
+    // After every compression, so running out of time costs a clean-up only.
+    const retired = await retireReplaced(db, project.id, added);
+    if (retired > 0) {
+      console.error(`[apsolut-cortex] ${retired} outdated memories replaced (list: apsolut-cortex reinstate)`);
     }
 
     // ── M6 reflector: consolidate large sessions into denser memories ──

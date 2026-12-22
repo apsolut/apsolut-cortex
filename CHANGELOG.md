@@ -15,14 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - `memory_store` accepts `replaces`, and lists related memories after a store.
   - `memory_contradict` accepts `replaced_by`.
   - After compression, the model is asked which older memories the new ones replace. It cannot retire `proven` or `canonical` memories.
-  - `apsolut-cortex reinstate <id>` undoes a replacement.
+  - `apsolut-cortex reinstate` lists replaced memories, and `reinstate <id>` brings one back. Deleting a replacement also brings back what it replaced.
 - `APSOLUT_CORTEX_RELATED_THRESHOLD` (default 0.35).
 
-### Changed
-- `memory_contradict` with a `correction` keeps the old memory as history. It used to delete it.
-
 ### Fixed
-- **Session-end compression was cancelled after 1.5 seconds.** That is Claude Code's default timeout for `SessionEnd`, and cortex registered none, so any model call slower than that was killed and the observations rolled over to the next session. The hook now asks for 60 s. Plugin installs must also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
+- **Session-end compression had no timeout of its own.** Claude Code's docs give `SessionEnd` hooks 1.5 seconds by default, which is too short for a model call; observations from a cancelled run roll over to the next session. The hook now asks for 60 s. Plugin installs must also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
 - `memory_contradict` stored `<private>` text from a correction.
 
 ## [0.15.1] – 2026-12-22

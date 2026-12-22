@@ -38,7 +38,7 @@ Tables (current as of M6 + M5 rest):
 | `projects` | 001 | Project registry (id, name, path) |
 | `sessions` | 001 | One row per Claude Code session |
 | `observations` | 001 | Raw signals captured by hooks (tool failures, file reads, corrections) before compression |
-| `memories` | 001, extended by 002 | Compressed memories. M4 added `source_session_id` / `source_start_msg_idx` / `source_end_msg_idx` for `memory_recall`. |
+| `memories` | 001, extended by 002, 006, 007 | Compressed memories. M4 added `source_session_id` / `source_start_msg_idx` / `source_end_msg_idx` for `memory_recall`. 007 added `valid_to` (NULL = current) and `superseded_by`. |
 | `memories_fts` | 001 | FTS5 virtual table over `memories` (porter ascii) |
 | `file_hashes` | 001 | Per-project config-file hashes for change detection between sessions |
 | `raw_messages` | 003 | Append-only transcript slices, indexed by `(session_id, msg_idx)`. Populated by M6 hooks; `memory_recall` reads from here. |

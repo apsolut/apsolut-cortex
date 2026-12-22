@@ -5,9 +5,10 @@ import { createClient, type Client } from "@libsql/client";
 import { runMigrations } from "./migrations/runner.js";
 import {
   upsertProject, insertMemory, supersedeMemory, restoreMemory, deleteMemory,
-  searchBM25, searchVector, searchGrep, findDuplicate,
+  searchBM25, searchVector, searchGrep, findDuplicate, correctMemory, listReplaced,
 } from "./db.js";
 import { retireReplaced } from "./reconcile.js";
+import { applyDeletion } from "./curation.js";
 import { parseReplaced } from "./compress.js";
 import { buildHookEntries } from "./hook-settings.js";
 
@@ -79,6 +80,24 @@ describe("supersession", () => {
     await supersedeMemory(db, oldId, wrong, "p");
     await deleteMemory(db, wrong, "p");
     expect((await searchGrep(db, "p", "payments", 5)).map((m) => m.id)).toEqual([oldId]);
+
+    // The CLI's delete follows the same rule.
+    const wrongAgain = await add("payments use Stripe");
+    await supersedeMemory(db, oldId, wrongAgain, "p");
+    await applyDeletion(db, { grep: "Stripe" });
+    expect((await searchGrep(db, "p", "payments", 5)).map((m) => m.id)).toEqual([oldId]);
+    db.close();
+  });
+
+  test("a correction removes the wrong memory for good and keeps older history retired", async () => {
+    const { db, add } = await setup();
+    const first = await add("payments use Braintree");
+    const wrong = await add("payments use Adyn");
+    await supersedeMemory(db, first, wrong, "p");
+    const right = await add("payments use Adyen");
+    await correctMemory(db, wrong, right, "p");
+    expect((await searchGrep(db, "p", "payments", 5)).map((m) => m.id)).toEqual([right]);
+    expect(await listReplaced(db, "p")).toMatchObject([{ id: first, replacement: "payments use Adyen" }]);
     db.close();
   });
 });
@@ -95,6 +114,19 @@ describe("retireReplaced", () => {
     const left = (await searchGrep(db, "p", "payments", 5)).map((m) => m.id);
     expect(left).not.toContain(a);
     expect(left).toContain(b);
+    db.close();
+  });
+
+  test("a batch on one topic does not crowd out what it replaces", async () => {
+    const { db, add } = await setup();
+    await add("vouched", { trust: "canonical" });
+    const batch = [];
+    for (const content of ["n1", "n2", "n3", "n4", "n5"]) batch.push({ id: await add(content), content, embedding: VEC });
+    const outdated = await add("outdated");
+    const seen = new Set<string>();
+    await retireReplaced(db, "p", batch, async (pairs) => { pairs.forEach((p) => seen.add(p.older)); return [0]; });
+    expect([...seen]).toEqual(["outdated"]);
+    expect((await listReplaced(db, "p")).map((r) => r.id)).toEqual([outdated]);
     db.close();
   });
 
