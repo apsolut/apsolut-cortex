@@ -23,7 +23,7 @@ Out of scope:
 
 - The DB file being readable when **encryption is opt-in and not enabled** — that's documented behavior.
 - The opt-in encryption being defeated by an attacker who already has the OS keychain unlocked (encryption protects against laptop theft, not a logged-in adversary).
-- Compression sending tool output to the configured LLM provider (Anthropic / Ollama) — that's documented behavior and you can disable it by leaving `ANTHROPIC_API_KEY` unset and not running Ollama.
+- Compression sending tool output to the configured LLM provider (Anthropic / Ollama) — that's documented behavior and you can disable it by leaving `APSOLUT_CORTEX_ANTHROPIC_API_KEY` and `ANTHROPIC_API_KEY` unset and not running Ollama.
 
 ## How to report
 

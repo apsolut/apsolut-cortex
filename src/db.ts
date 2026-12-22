@@ -2,6 +2,7 @@ import type { Client, Row, InStatement, ResultSet } from "@libsql/client";
 import { existsSync, mkdirSync } from "fs";
 import {
   CORTEX_DUPLICATE_THRESHOLD,
+  CORTEX_RELATED_THRESHOLD,
   CORTEX_BUMP_BOOST,
   CORTEX_WEIGHT_CAP,
   CORTEX_RRF_K,
@@ -15,6 +16,7 @@ import {
   CORTEX_PRUNE_WEIGHT,
   CORTEX_UNPROCESSED_BATCH,
 } from "./config.js";
+import { restatesSameFact } from "./dedup.js";
 import { runMigrations } from "./migrations/runner.js";
 import { getDbKey } from "./keyring.js";
 import {
@@ -90,7 +92,7 @@ function vecToSql(arr: Float32Array): string {
   return JSON.stringify(Array.from(arr));
 }
 
-function rowToMemory(r: Row): Memory {
+export function rowToMemory(r: Row): Memory {
   return {
     id: r.id as string,
     project_id: r.project_id as string,
@@ -113,6 +115,8 @@ function rowToMemory(r: Row): Memory {
     source_session_id: (r.source_session_id as string | null) ?? null,
     source_start_msg_idx: (r.source_start_msg_idx as number | null) ?? null,
     source_end_msg_idx: (r.source_end_msg_idx as number | null) ?? null,
+    valid_to: (r.valid_to as number | null) ?? null,
+    superseded_by: (r.superseded_by as string | null) ?? null,
   };
 }
 
@@ -157,6 +161,9 @@ export interface Memory {
   source_session_id: string | null;
   source_start_msg_idx: number | null;
   source_end_msg_idx: number | null;
+  /** When this stopped being true. NULL = current. */
+  valid_to: number | null;
+  superseded_by: string | null;
 }
 
 export interface RawMessage {
@@ -349,26 +356,36 @@ export async function markObservationsPromotedByIds(
 
 // ── Memories ─────────────────────────────────────────────────────────────────
 
+/** Near neighbours to compare by text before deciding a memory is new. */
+const DUPLICATE_CANDIDATES = 5;
+
+/**
+ * Find a stored memory that says the same thing as `content`.
+ *
+ * Similarity only nominates candidates; `restatesSameFact` decides, because a
+ * changed value or a reversed rule is nearly identical as a vector.
+ */
 export async function findDuplicate(
   db: DbConn,
   projectId: string,
   embedding: Float32Array,
+  content: string,
   threshold = CORTEX_DUPLICATE_THRESHOLD
 ): Promise<{ id: string; weight: number } | null> {
   // cosine distance = 1 - cosine similarity, so threshold becomes 1 - 0.92 = 0.08
   const maxDistance = 1 - threshold;
   const result = await db.execute({
-    sql: `SELECT id, weight, vector_distance_cos(embedding, vector(?)) as distance
+    sql: `SELECT id, weight, content, vector_distance_cos(embedding, vector(?)) as distance
           FROM memories
-          WHERE project_id = ? AND embedding IS NOT NULL
-          ORDER BY distance LIMIT 1`,
-    args: [vecToSql(embedding), projectId],
+          WHERE project_id = ? AND embedding IS NOT NULL AND valid_to IS NULL
+          ORDER BY distance LIMIT ?`,
+    args: [vecToSql(embedding), projectId, DUPLICATE_CANDIDATES],
   });
-  if (result.rows.length === 0) return null;
-  const row = result.rows[0];
-  const distance = row.distance as number;
-  if (distance <= maxDistance) {
-    return { id: row.id as string, weight: row.weight as number };
+  for (const row of result.rows) {
+    if ((row.distance as number) > maxDistance) break;
+    if (restatesSameFact(row.content as string, content)) {
+      return { id: row.id as string, weight: row.weight as number };
+    }
   }
   return null;
 }
@@ -548,7 +565,7 @@ export async function searchBM25(
   const result = await db.execute({
     sql: `SELECT m.* FROM memories_fts
           JOIN memories m ON m.rowid = memories_fts.rowid
-          WHERE memories_fts MATCH ? AND m.project_id = ?
+          WHERE memories_fts MATCH ? AND m.project_id = ? AND m.valid_to IS NULL
           ORDER BY bm25(memories_fts) LIMIT ?`,
     args: [escaped, projectId, limit],
   });
@@ -601,7 +618,7 @@ export async function searchGrep(
 
   const result = await db.execute({
     sql: `SELECT * FROM memories
-          WHERE project_id = ? AND (${orClauses})
+          WHERE project_id = ? AND valid_to IS NULL AND (${orClauses})
           ORDER BY created_at DESC`,
     args,
   });
@@ -627,7 +644,7 @@ export async function searchVector(
   const result = await db.execute({
     sql: `SELECT *, vector_distance_cos(embedding, vector(?)) as distance
           FROM memories
-          WHERE project_id = ? AND embedding IS NOT NULL
+          WHERE project_id = ? AND embedding IS NOT NULL AND valid_to IS NULL
           ORDER BY distance LIMIT ?`,
     args: [vecToSql(queryEmb), projectId, limit],
   });
@@ -747,8 +764,21 @@ export function applyMMR(
 }
 
 /**
+ * Weight each score pulls a memory toward.
+ *
+ * Every score used to aim at score/3, a ceiling of 1.0, while memories start
+ * at 1.0-1.5. So "directly applied" pushed a correction *down* and rating
+ * memories at all was a penalty.
+ */
+const RATING_TARGET = { 0: 0, 1: 1 / 3, 2: 1.2, 3: 2.0 } as const;
+
+/**
  * Apply an EMA rating to a memory's weight and promote observed → validated
  * when it clears the thresholds.
+ *
+ * Scores 2 and 3 never lower a weight. Promotion by weight needs a second
+ * rating, since corrections already start above the threshold, and a score of
+ * 0 never promotes.
  *
  * One statement, on purpose: the previous read-modify-write lost updates
  * whenever two processes rated the same memory (the MCP server and a hook
@@ -765,21 +795,24 @@ export async function updateWeight(
   score: 0 | 1 | 2 | 3,
   projectId?: string
 ): Promise<boolean> {
+  const blended = "(?1 * ?2 + (1 - ?1) * weight)";
+  const next = score >= 2 ? `MAX(weight, ${blended})` : blended;
   const result = await db.execute({
     sql: `UPDATE memories
-             SET weight     = ?1 * (?2 / 3.0) + (1 - ?1) * weight,
+             SET weight     = ${next},
                  used_count = used_count + 1,
                  last_used  = ?3,
                  trust      = CASE
                    WHEN trust = 'observed'
-                        AND (?1 * (?2 / 3.0) + (1 - ?1) * weight > ?4
+                        AND ?8 > 0
+                        AND ((${next} > ?4 AND used_count + 1 >= 2)
                              OR used_count + 1 >= ?5)
                    THEN 'validated' ELSE trust END
            WHERE id = ?6 AND (?7 IS NULL OR project_id = ?7)`,
     args: [
-      CORTEX_WEIGHT_ALPHA, score, Date.now(),
+      CORTEX_WEIGHT_ALPHA, RATING_TARGET[score], Date.now(),
       CORTEX_PROMOTE_WEIGHT, CORTEX_PROMOTE_USES,
-      id, projectId ?? null,
+      id, projectId ?? null, score,
     ],
   });
   return result.rowsAffected > 0;
@@ -803,7 +836,116 @@ export async function deleteMemory(
   // memory_tags has no FK cascade; clean it up explicitly so a recycled id
   // can't inherit a dead memory's tags.
   await db.execute({ sql: "DELETE FROM memory_tags WHERE memory_id = ?", args: [id] });
+  // If the replacement was wrong, what it replaced is current again.
+  await db.execute({
+    sql: "UPDATE memories SET valid_to = NULL, superseded_by = NULL WHERE superseded_by = ? AND project_id = ?",
+    args: [id, projectId],
+  });
   return true;
+}
+
+// ── Supersession ─────────────────────────────────────────────────────────────
+
+/**
+ * Retire `oldId` in favour of `newId`. It stays in the database but leaves
+ * search, injection and dedup. False unless both are current memories of this
+ * project.
+ */
+export async function supersedeMemory(
+  db: DbConn,
+  oldId: string,
+  newId: string,
+  projectId: string
+): Promise<boolean> {
+  if (oldId === newId) return false;
+  const result = await db.execute({
+    sql: `UPDATE memories SET valid_to = ?1, superseded_by = ?2
+          WHERE id = ?3 AND project_id = ?4 AND valid_to IS NULL
+            AND EXISTS (SELECT 1 FROM memories n
+                        WHERE n.id = ?2 AND n.project_id = ?4 AND n.valid_to IS NULL)`,
+    args: [Date.now(), newId, oldId, projectId],
+  });
+  return result.rowsAffected > 0;
+}
+
+/**
+ * Delete a wrong memory in favour of its correction. Whatever the wrong one had
+ * replaced now points at the correction rather than coming back.
+ */
+export async function correctMemory(
+  db: DbConn,
+  wrongId: string,
+  correctionId: string,
+  projectId: string
+): Promise<boolean> {
+  await db.execute({
+    sql: "UPDATE memories SET superseded_by = ? WHERE superseded_by = ? AND project_id = ?",
+    args: [correctionId, wrongId, projectId],
+  });
+  return deleteMemory(db, wrongId, projectId);
+}
+
+/** Replaced memories of a project, latest first, with what replaced them. */
+export async function listReplaced(
+  db: DbConn,
+  projectId: string
+): Promise<Array<{ id: string; content: string; valid_to: number; replacement: string | null }>> {
+  const result = await db.execute({
+    sql: `SELECT m.id, m.content, m.valid_to, n.content AS replacement
+          FROM memories m LEFT JOIN memories n ON n.id = m.superseded_by
+          WHERE m.project_id = ? AND m.valid_to IS NOT NULL
+          ORDER BY m.valid_to DESC`,
+    args: [projectId],
+  });
+  return result.rows.map((r) => ({
+    id: r.id as string,
+    content: r.content as string,
+    valid_to: r.valid_to as number,
+    replacement: r.replacement as string | null,
+  }));
+}
+
+/** Undo a supersession. False when the memory is missing or already current. */
+export async function restoreMemory(db: DbConn, id: string): Promise<boolean> {
+  const result = await db.execute({
+    sql: "UPDATE memories SET valid_to = NULL, superseded_by = NULL WHERE id = ? AND valid_to IS NOT NULL",
+    args: [id],
+  });
+  return result.rowsAffected > 0;
+}
+
+export async function isCurrentMemory(
+  db: DbConn,
+  id: string,
+  projectId: string
+): Promise<boolean> {
+  const result = await db.execute({
+    sql: "SELECT 1 FROM memories WHERE id = ? AND project_id = ? AND valid_to IS NULL",
+    args: [id, projectId],
+  });
+  return result.rows.length > 0;
+}
+
+export interface RelatedMemory {
+  id: string;
+  content: string;
+  trust: TrustLevel;
+}
+
+/** Rows scanned for related memories; callers filter before cutting to MAX_RELATED. */
+const RELATED_SCAN = 50;
+export const MAX_RELATED = 4;
+
+/** Current memories close enough in topic that a new one might replace them, nearest first. */
+export async function findRelated(
+  db: DbConn,
+  projectId: string,
+  embedding: Float32Array
+): Promise<RelatedMemory[]> {
+  const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
+  return near
+    .filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD)
+    .map(({ id, content, trust }) => ({ id, content, trust }));
 }
 
 /**
@@ -886,6 +1028,8 @@ export async function decayAndPrune(
     ],
   });
 
+  // Unlike an explicit delete, aging out does not say the replacement was wrong,
+  // so what it replaced stays retired.
   const pruneResult = await db.execute({
     sql: `DELETE FROM memories
           WHERE project_id = ? AND weight < ?

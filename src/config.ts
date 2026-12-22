@@ -24,6 +24,19 @@ function envStr(key: string, fallback: string): string {
  * model id is a time bomb. When the id is retired, compression starts failing
  * on every machine with no way to point it somewhere else short of a release.
  */
+/**
+ * Key for compression calls. The cortex-specific name comes first because
+ * Claude Code reads ANTHROPIC_API_KEY too, and once approved bills the whole
+ * session to it instead of the user's subscription.
+ *
+ * An op:// value is a 1Password reference nobody resolved, not a key.
+ */
+export function anthropicKey(): string | undefined {
+  return [process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY, process.env.ANTHROPIC_API_KEY]
+    .map((v) => v?.trim())
+    .find((v) => v && !v.startsWith("op://"));
+}
+
 export const CORTEX_ANTHROPIC_MODEL = envStr(
   "APSOLUT_CORTEX_ANTHROPIC_MODEL",
   "claude-haiku-4-5-20251001"
@@ -39,6 +52,13 @@ export const CORTEX_OLLAMA_MODEL = envStr(
 
 /** Cosine similarity threshold for dedup (0-1). Higher = stricter matching. */
 export const CORTEX_DUPLICATE_THRESHOLD = envNum("APSOLUT_CORTEX_DUPLICATE_THRESHOLD", 0.92);
+
+/**
+ * Similarity at which an older memory is considered for replacement by a new
+ * one. Low on purpose: it only picks what gets judged, and real replacements
+ * ("jest" / "we switched to vitest") score as low as 0.4.
+ */
+export const CORTEX_RELATED_THRESHOLD = envNum("APSOLUT_CORTEX_RELATED_THRESHOLD", 0.35);
 
 // ── Memory Decay ────────────────────────────────────────────────────────────
 
@@ -60,7 +80,7 @@ export const CORTEX_PRUNE_WEIGHT = envNum("APSOLUT_CORTEX_PRUNE_WEIGHT", 0.1);
 export const CORTEX_RRF_K = envNum("APSOLUT_CORTEX_RRF_K", 60);
 
 /** MMR lambda (0-1). Higher = prefer relevance over diversity. */
-export const CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.7);
+export const CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.9);
 
 /** Max search results returned to caller. */
 export const CORTEX_SEARCH_LIMIT_MAX = envNum("APSOLUT_CORTEX_SEARCH_LIMIT_MAX", 10);
@@ -194,3 +214,10 @@ export const TRACKED_FILES = [
   // Build scripts
   "Makefile", "justfile",
 ];
+
+/**
+ * Weight a memory must exceed to be injected, at session start or per prompt.
+ * Memories start at 1.0 and lose 5% per unused week, so an unrated one stays
+ * eligible for about 14 weeks; two "useless" ratings drop it immediately.
+ */
+export const CORTEX_INJECT_MIN_WEIGHT = envNum("APSOLUT_CORTEX_INJECT_MIN_WEIGHT", 0.5);

@@ -13,7 +13,7 @@ Thanks for the interest. cortex is a small, opinionated tool â€” contributions a
 git clone https://github.com/apsolut/apsolut-cortex.git
 cd apsolut-cortex
 bun install
-bun test          # currently 72 passing across 11 files
+bun test
 bun run build     # outputs dist/ + scripts/
 ```
 
@@ -33,6 +33,16 @@ Detailed dev setup is in [LOCAL_SETUP.md](LOCAL_SETUP.md) (gitignored locally â€
 - For tests that need a DB, use `createClient({ url: ":memory:" })` + `runMigrations(db)`. Never run tests against the user's real `~/.apsolut-cortex/memory.db`.
 - For tests that need the keychain, use a unique per-test service name (`apsolut-cortex-test-${process.pid}-${Date.now()}`) and clean up in `afterAll`. See `src/keyring.test.ts` for the pattern.
 - Coverage isn't tracked yet; the bar is "the new code has at least one test that would catch the bug it was written to fix."
+
+## Secrets
+
+Never commit a key, not even briefly. Turn on the commit check once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It blocks API keys, private keys and `.env` files, and CI runs the same check over the full history. Fake keys in tests must stay short (under 40 characters after `sk-`).
 
 ## Migrations
 

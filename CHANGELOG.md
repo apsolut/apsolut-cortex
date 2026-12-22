@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.16.0] – 2026-12-22
+
+> **Re-run `apsolut-cortex init` in each project** to register the new SessionEnd timeout.
+
+### Added
+- **Replaced facts are retired instead of competing with their replacement.** They leave search, injection, dedup and the vault's compiled pages, and stay in the database. See ADR 005.
+  - `memory_store` accepts `replaces`, and lists related memories after a store.
+  - `memory_contradict` accepts `replaced_by`.
+  - After compression, the model is asked which older memories the new ones replace. It cannot retire `proven` or `canonical` memories.
+  - `apsolut-cortex reinstate` lists replaced memories, and `reinstate <id>` brings one back. Deleting a replacement also brings back what it replaced.
+- `APSOLUT_CORTEX_RELATED_THRESHOLD` (default 0.35).
+- `apsolut-cortex claude [args]` starts Claude Code with the compression key set, resolving a 1Password reference from `.env.local` if there is one.
+- `APSOLUT_CORTEX_ANTHROPIC_API_KEY`, a key only cortex reads. `ANTHROPIC_API_KEY` still works, but Claude Code also uses it in place of a subscription once approved.
+
+### Fixed
+- **Session-end compression had no timeout of its own.** Claude Code's docs give `SessionEnd` hooks 1.5 seconds by default, which is too short for a model call; observations from a cancelled run roll over to the next session. The hook now asks for 60 s. Plugin installs must also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
+- `memory_contradict` stored `<private>` text from a correction.
+
+## [0.15.1] – 2026-12-22
+
+### Fixed
+- **A reversed or updated fact was discarded as a duplicate.** Insert-time dedup trusted embedding similarity alone, and "Always squash commits" and "Never squash commits" score 0.99. The new rule was dropped and the *old* one had its weight raised. Similarity now only nominates candidates; a new memory is merged only if it adds no new word, number, negation or opposite. Expect some reworded duplicates to be kept as separate rows.
+- **Rating a memory as useful lowered its weight.** Every score pulled toward at most 1.0 while memories start at 1.0–1.5, so five "directly applied" ratings took a correction from 1.5 to 1.08. Scores 2 and 3 no longer lower a weight. Promotion by weight now needs a second rating, and a score of 0 never promotes.
+- **Decisions stopped being injected per prompt after a week.** The floor equalled the starting weight, so the first decay ended eligibility. Session start and per-prompt injection now share one floor of 0.5, about 14 weeks for an unrated decision.
+- **Search hid the current version of a fact behind the outdated one.** MMR's diversity penalty outweighed the closely spaced RRF scores. The default `APSOLUT_CORTEX_MMR_LAMBDA` is now 0.9 (was 0.7), which brings the current version into the top 5; the outdated one can still rank above it.
+- `docs/OLLAMA.md` documented environment variables that were never implemented.
+
+### Added
+- `APSOLUT_CORTEX_INJECT_MIN_WEIGHT` (default 0.5).
+- Eval coverage for paraphrases, replaced facts, no-answer queries and dedup. The harness now runs the same search code as the MCP server.
+
+### Known gaps
+- An outdated fact is still stored and can rank above its replacement, and search returns results even when nothing relevant is stored. The eval records both.
+
 ## [0.15.0] – 2026-10-15
 
 > **If you are on 0.14.0, upgrade.** Its CLI parses no arguments, which means every `apsolut-cortex hook:*` invocation — the entire capture path — exits 0 doing nothing. 0.14.0 and the unreleased 0.14.1 are superseded by this version.

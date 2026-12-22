@@ -40,11 +40,14 @@ import {
   listMemoriesMissingEmbedding,
   setMemoryEmbedding,
   countUnprocessedObservations,
+  restoreMemory,
+  listReplaced,
+  CORTEX_DIR,
 } from "./db.js";
 import { runMigrations } from "./migrations/runner.js";
 import { getLastRetrieval, logCorrection } from "./logs.js";
 import { embed } from "./embed.js";
-import { CORTEX_CORRECTION_WEIGHT } from "./config.js";
+import { anthropicKey, CORTEX_CORRECTION_WEIGHT } from "./config.js";
 import { snapshot, listBackups, restore, reencryptToKey, reencryptUnsupportedReason, BACKUP_DIR } from "./backup.js";
 import { getDbKey, setDbKey, generateDbKey } from "./keyring.js";
 import { exportVault, OBSIDIAN_DIR } from "./export.js";
@@ -101,8 +104,10 @@ switch (cmd) {
   case "migrate":            await migrate(); break;
   case "correct":            await correctCmd(process.argv.slice(3)); break;
   case "export":             await exportCmd(); break;
+  case "claude":             await claudeCmd(process.argv.slice(3)); break;
   case "promote":            await promoteCmd(process.argv[3]); break;
   case "demote":             await demoteCmd(process.argv[3]); break;
+  case "reinstate":          await reinstateCmd(process.argv[3]); break;
   case "tag":                await tagCmd(process.argv[3], process.argv[4]); break;
   case "untag":              await untagCmd(process.argv[3], process.argv[4]); break;
   case "grep":               await grepCmd(process.argv.slice(3)); break;
@@ -133,11 +138,13 @@ switch (cmd) {
   │  Commands:                                       │
   │    init        Set up memory for a project       │
   │    status      Show memory stats                 │
+  │    claude      Start Claude Code with your key   │
   │    migrate     Apply pending schema migrations   │
   │    correct     Flag last retrieval as a miss     │
   │    export      Export memories to Obsidian vault │
   │    promote     Promote a memory trust tier       │
   │    demote      Demote a memory trust tier        │
+  │    reinstate   Bring back a replaced memory      │
   │    tag/untag   Add/remove a tag                  │
   │    grep        Substring search across memories  │
   │    delete      Single or bulk delete (--id, etc) │
@@ -333,7 +340,7 @@ async function init() {
   ${d("──────────────────────────────────────────────────────────")}
 
   Restart Claude Code, then say ${y('"/apsolut-recall <topic>"')} to search.
-  compression: ANTHROPIC_API_KEY → ollama fallback → loud error
+  compression: Anthropic key → ollama fallback → loud error
 
 `;
   console.log(BANNER);
@@ -449,11 +456,15 @@ async function doctor() {
 
   // ── Compression provider ───────────────────────────────────────────────
   const breaker = getBreakerState();
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.log(`${y("⚠")} ANTHROPIC_API_KEY not set in this shell — compression falls back to Ollama.`);
+  const unresolved = process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY?.trim().startsWith("op://");
+  if (unresolved) {
+    console.log(`${y("⚠")} APSOLUT_CORTEX_ANTHROPIC_API_KEY is an unresolved 1Password reference — start Claude Code with \`apsolut-cortex claude\`.`);
+  }
+  if (!anthropicKey()) {
+    console.log(`${y("⚠")} No Anthropic API key in this shell — compression falls back to Ollama.`);
     console.log(`    Hooks inherit Claude Code's environment, not your shell profile.`);
   } else {
-    console.log(`${g("✓")} ANTHROPIC_API_KEY present (Haiku compression available)`);
+    console.log(`${g("✓")} Anthropic API key present (Haiku compression available)`);
   }
   if (breaker.failures > 0) {
     const mins = Math.round((Date.now() - breaker.lastFailure) / 60000);
@@ -563,7 +574,7 @@ async function status() {
   const db = await getDb();
 
   const totalResult = await db.execute({
-    sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ?",
+    sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL",
     args: [project.id],
   });
   const total = totalResult.rows[0]?.n as number ?? 0;
@@ -575,7 +586,7 @@ async function status() {
   const sessions = sessionsResult.rows[0]?.n as number ?? 0;
 
   const byTrustResult = await db.execute({
-    sql: "SELECT trust, COUNT(*) as n FROM memories WHERE project_id = ? GROUP BY trust",
+    sql: "SELECT trust, COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL GROUP BY trust",
     args: [project.id],
   });
   const byTrust = byTrustResult.rows as unknown as Array<{ trust: string; n: number }>;
@@ -709,6 +720,21 @@ async function correctCmd(args: string[]) {
   }
 }
 
+// ── Launch Claude Code ───────────────────────────────────────────────────────
+
+async function claudeCmd(args: string[]) {
+  const { launchClaude } = await import("./launch.js");
+  try {
+    process.exitCode = await launchClaude(args, [
+      join(CORTEX_DIR, ".env.local"),
+      join(PACKAGE_ROOT, ".env.local"),
+    ]);
+  } catch (e) {
+    console.error(`[apsolut-cortex] ${e instanceof Error ? e.message : e}`);
+    process.exitCode = 1;
+  }
+}
+
 // ── Curation: promote / demote / tag / untag / grep / delete ─────────────────
 
 async function promoteCmd(id: string | undefined) {
@@ -727,6 +753,24 @@ async function demoteCmd(id: string | undefined) {
   if (!result) { console.log(`[apsolut-cortex] No memory found with id "${id}".`); process.exitCode = 1; return; }
   if (!result.changed) console.log(`[apsolut-cortex] Memory ${id} already at bottom trust tier (${result.previous}).`);
   else console.log(`[apsolut-cortex] ✓ Demoted ${id}: ${result.previous} → ${result.next}`);
+}
+
+async function reinstateCmd(id: string | undefined) {
+  const db = await getDb();
+  if (!id) {
+    if (!existsSync(PROJECT_CONFIG)) { console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init"); return; }
+    const project = JSON.parse(readFileSync(PROJECT_CONFIG, "utf-8"));
+    const replaced = await listReplaced(db, project.id);
+    console.log(`[apsolut-cortex] ${replaced.length} replaced memories in ${project.name}. Bring one back with: apsolut-cortex reinstate <memory-id>`);
+    for (const r of replaced) {
+      console.log(`\n  ${r.id}  (${new Date(r.valid_to).toISOString().slice(0, 10)})`);
+      console.log(`    was: ${r.content}`);
+      console.log(`    now: ${r.replacement ?? "(replacement no longer stored)"}`);
+    }
+    return;
+  }
+  if (await restoreMemory(db, id)) console.log(`[apsolut-cortex] ✓ Reinstated ${id}. It is returned by search again.`);
+  else { console.log(`[apsolut-cortex] No replaced memory found with id "${id}".`); process.exitCode = 1; }
 }
 
 async function tagCmd(id: string | undefined, tag: string | undefined) {

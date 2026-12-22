@@ -9,6 +9,7 @@
  * any directory's memories.
  */
 
+import { anthropicKey } from "./config.js";
 import { describe, test, expect, afterEach } from "bun:test";
 import { createClient, type Client } from "@libsql/client";
 import { existsSync, mkdtempSync, rmSync } from "fs";
@@ -213,7 +214,7 @@ describe("consistent snapshot", () => {
 });
 
 describe("compression breaker", () => {
-  const KEYS = ["ANTHROPIC_API_KEY", "OLLAMA_HOST", "APSOLUT_CORTEX_OLLAMA_MODEL"];
+  const KEYS = ["APSOLUT_CORTEX_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", "OLLAMA_HOST", "APSOLUT_CORTEX_OLLAMA_MODEL"];
 
   function withEnv(set: Record<string, string | undefined>, fn: () => void) {
     const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
@@ -238,6 +239,9 @@ describe("compression breaker", () => {
   test("any configured provider counts as configured", () => {
     withEnv({ ANTHROPIC_API_KEY: "sk-test" }, () => expect(providerConfigured()).toBe(true));
     withEnv({ OLLAMA_HOST: "http://localhost:11434" }, () => expect(providerConfigured()).toBe(true));
+    withEnv({ APSOLUT_CORTEX_ANTHROPIC_API_KEY: "k" }, () => expect(providerConfigured()).toBe(true));
+    withEnv({ APSOLUT_CORTEX_ANTHROPIC_API_KEY: "op://v/i/f" }, () => expect(providerConfigured()).toBe(false));
+    withEnv({ APSOLUT_CORTEX_ANTHROPIC_API_KEY: "own", ANTHROPIC_API_KEY: "shared" }, () => expect(anthropicKey()).toBe("own"));
     withEnv({ APSOLUT_CORTEX_OLLAMA_MODEL: "llama3" }, () => expect(providerConfigured()).toBe(true));
   });
 });

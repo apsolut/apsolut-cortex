@@ -192,6 +192,12 @@ export async function applyDeletion(
   filters: DeleteFilters
 ): Promise<number> {
   const { sql, args } = buildDeleteQuery(filters);
+  // Same rule as deleteMemory: removing a replacement brings back what it replaced.
+  await db.execute({
+    sql: `UPDATE memories SET valid_to = NULL, superseded_by = NULL
+          WHERE superseded_by IN (${sql.replace(/^DELETE FROM memories/, "SELECT id FROM memories")})`,
+    args,
+  });
   const result = await db.execute({ sql, args });
   // Clean up orphan tag rows.
   await db.execute(

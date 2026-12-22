@@ -27,10 +27,10 @@ import { join } from "path";
 import type { Memory } from "../db.js";
 import { isPushback, contentTerms } from "../prompt-cues.js";
 import { BUFFER_DIR } from "../buffer.js";
+import { CORTEX_INJECT_MIN_WEIGHT } from "../config.js";
 import { frameMemoryList } from "../framing.js";
 
 const INJECT_LIMIT = 2;
-const INJECT_MIN_WEIGHT = 1.0;
 
 function injectedPath(sessionId: string): string {
   return join(BUFFER_DIR, `${sessionId}.injected.json`);
@@ -122,7 +122,7 @@ async function main() {
     const picks = candidates
       .filter((m) =>
         (m.category === "correction" || m.category === "decision") &&
-        m.weight >= INJECT_MIN_WEIGHT &&
+        m.weight > CORTEX_INJECT_MIN_WEIGHT &&
         !already.has(m.id)
       )
       .slice(0, INJECT_LIMIT);

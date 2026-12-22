@@ -1,21 +1,15 @@
 #!/usr/bin/env node
-import { createRequire } from "node:module";
-var __defProp = Object.defineProperty;
-var __returnValue = (v) => v;
-function __exportSetter(name, newValue) {
-  this[name] = __returnValue.bind(null, newValue);
-}
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, {
-      get: all[name],
-      enumerable: true,
-      configurable: true,
-      set: __exportSetter.bind(all, name)
-    });
+var __esm = (fn, res, err) => () => {
+  if (fn)
+    try {
+      res = fn(fn = 0);
+    } catch (e) {
+      err = [e];
+    }
+  if (err)
+    throw err[0];
+  return res;
 };
-var __esm = (fn, res) => () => (fn && (res = fn(fn = 0)), res);
-var __require = /* @__PURE__ */ createRequire(import.meta.url);
 
 // src/config.ts
 function envNum(key, fallback) {
@@ -29,17 +23,21 @@ function envStr(key, fallback) {
   const val = process.env[key]?.trim();
   return val ? val : fallback;
 }
-var CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL, CORTEX_DUPLICATE_THRESHOLD, CORTEX_DECAY_DAYS, CORTEX_DECAY_OBSERVED, CORTEX_DECAY_VALIDATED, CORTEX_PRUNE_WEIGHT, CORTEX_RRF_K, CORTEX_MMR_LAMBDA, CORTEX_SEARCH_LIMIT_MAX, CORTEX_SEARCH_MULTIPLIER, CORTEX_WEIGHT_ALPHA, CORTEX_PROMOTE_WEIGHT, CORTEX_PROMOTE_USES, CORTEX_BUMP_BOOST, CORTEX_WEIGHT_CAP, CORTEX_CORRECTION_WEIGHT, CORTEX_MANUAL_WEIGHT, CORTEX_RAW_RETENTION_DAYS, CORTEX_UNPROCESSED_BATCH, CORTEX_RECALL_TOKEN_BUDGET, CORTEX_OBSERVE_THRESHOLD, CORTEX_OBSERVE_BLOCK_MULT, CORTEX_REFLECT_THRESHOLD;
+function anthropicKey() {
+  return [process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY, process.env.ANTHROPIC_API_KEY].map((v) => v?.trim()).find((v) => v && !v.startsWith("op://"));
+}
+var CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL, CORTEX_DUPLICATE_THRESHOLD, CORTEX_RELATED_THRESHOLD, CORTEX_DECAY_DAYS, CORTEX_DECAY_OBSERVED, CORTEX_DECAY_VALIDATED, CORTEX_PRUNE_WEIGHT, CORTEX_RRF_K, CORTEX_MMR_LAMBDA, CORTEX_SEARCH_LIMIT_MAX, CORTEX_SEARCH_MULTIPLIER, CORTEX_WEIGHT_ALPHA, CORTEX_PROMOTE_WEIGHT, CORTEX_PROMOTE_USES, CORTEX_BUMP_BOOST, CORTEX_WEIGHT_CAP, CORTEX_CORRECTION_WEIGHT, CORTEX_MANUAL_WEIGHT, CORTEX_RAW_RETENTION_DAYS, CORTEX_UNPROCESSED_BATCH, CORTEX_RECALL_TOKEN_BUDGET, CORTEX_OBSERVE_THRESHOLD, CORTEX_OBSERVE_BLOCK_MULT, CORTEX_REFLECT_THRESHOLD, CORTEX_INJECT_MIN_WEIGHT;
 var init_config = __esm(() => {
   CORTEX_ANTHROPIC_MODEL = envStr("APSOLUT_CORTEX_ANTHROPIC_MODEL", "claude-haiku-4-5-20251001");
   CORTEX_OLLAMA_MODEL = envStr("APSOLUT_CORTEX_OLLAMA_MODEL", "qwen2.5-coder:7b");
   CORTEX_DUPLICATE_THRESHOLD = envNum("APSOLUT_CORTEX_DUPLICATE_THRESHOLD", 0.92);
+  CORTEX_RELATED_THRESHOLD = envNum("APSOLUT_CORTEX_RELATED_THRESHOLD", 0.35);
   CORTEX_DECAY_DAYS = envNum("APSOLUT_CORTEX_DECAY_DAYS", 7);
   CORTEX_DECAY_OBSERVED = envNum("APSOLUT_CORTEX_DECAY_OBSERVED", 0.95);
   CORTEX_DECAY_VALIDATED = envNum("APSOLUT_CORTEX_DECAY_VALIDATED", 0.98);
   CORTEX_PRUNE_WEIGHT = envNum("APSOLUT_CORTEX_PRUNE_WEIGHT", 0.1);
   CORTEX_RRF_K = envNum("APSOLUT_CORTEX_RRF_K", 60);
-  CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.7);
+  CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.9);
   CORTEX_SEARCH_LIMIT_MAX = envNum("APSOLUT_CORTEX_SEARCH_LIMIT_MAX", 10);
   CORTEX_SEARCH_MULTIPLIER = envNum("APSOLUT_CORTEX_SEARCH_MULTIPLIER", 2);
   CORTEX_WEIGHT_ALPHA = envNum("APSOLUT_CORTEX_WEIGHT_ALPHA", 0.3);
@@ -55,11 +53,83 @@ var init_config = __esm(() => {
   CORTEX_OBSERVE_THRESHOLD = envNum("APSOLUT_CORTEX_OBSERVE_THRESHOLD", 30000);
   CORTEX_OBSERVE_BLOCK_MULT = envNum("APSOLUT_CORTEX_OBSERVE_BLOCK_MULT", 1.2);
   CORTEX_REFLECT_THRESHOLD = envNum("APSOLUT_CORTEX_REFLECT_THRESHOLD", 40000);
+  CORTEX_INJECT_MIN_WEIGHT = envNum("APSOLUT_CORTEX_INJECT_MIN_WEIGHT", 0.5);
+});
+
+// src/dedup.ts
+var NEGATIONS, FILLER;
+var init_dedup = __esm(() => {
+  NEGATIONS = new Set([
+    "no",
+    "not",
+    "never",
+    "cannot",
+    "without",
+    "avoid",
+    "stop",
+    "stopped",
+    "dont",
+    "doesnt",
+    "didnt",
+    "isnt",
+    "arent",
+    "wasnt",
+    "wont",
+    "cant",
+    "shouldnt",
+    "mustnt",
+    "neither",
+    "nor",
+    "longer"
+  ]);
+  FILLER = new Set([
+    "a",
+    "an",
+    "the",
+    "this",
+    "that",
+    "these",
+    "those",
+    "it",
+    "its",
+    "we",
+    "our",
+    "is",
+    "are",
+    "was",
+    "were",
+    "be",
+    "been",
+    "has",
+    "have",
+    "do",
+    "does",
+    "should",
+    "must",
+    "will",
+    "can",
+    "and",
+    "then",
+    "so",
+    "now",
+    "in",
+    "of",
+    "for",
+    "to",
+    "by",
+    "with",
+    "where",
+    "which",
+    "when",
+    "there",
+    "use",
+    "uses"
+  ]);
 });
 
 // src/migrations/001-initial-schema.ts
 var migration, _001_initial_schema_default;
-var init_001_initial_schema = __esm(() => {
+var init__001_initial_schema = __esm(() => {
   migration = {
     name: "001-initial-schema",
     async up(client) {
@@ -170,7 +240,7 @@ var init_001_initial_schema = __esm(() => {
 
 // src/migrations/002-range-linked-memories.ts
 var migration2, _002_range_linked_memories_default;
-var init_002_range_linked_memories = __esm(() => {
+var init__002_range_linked_memories = __esm(() => {
   migration2 = {
     name: "002-range-linked-memories",
     async up(client) {
@@ -194,7 +264,7 @@ var init_002_range_linked_memories = __esm(() => {
 
 // src/migrations/003-raw-messages.ts
 var migration3, _003_raw_messages_default;
-var init_003_raw_messages = __esm(() => {
+var init__003_raw_messages = __esm(() => {
   migration3 = {
     name: "003-raw-messages",
     async up(client) {
@@ -218,7 +288,7 @@ var init_003_raw_messages = __esm(() => {
 
 // src/migrations/004-memory-tags.ts
 var migration4, _004_memory_tags_default;
-var init_004_memory_tags = __esm(() => {
+var init__004_memory_tags = __esm(() => {
   migration4 = {
     name: "004-memory-tags",
     async up(client) {
@@ -240,7 +310,7 @@ var init_004_memory_tags = __esm(() => {
 
 // src/migrations/005-observation-prompt-id.ts
 var migration5, _005_observation_prompt_id_default;
-var init_005_observation_prompt_id = __esm(() => {
+var init__005_observation_prompt_id = __esm(() => {
   migration5 = {
     name: "005-observation-prompt-id",
     async up(client) {
@@ -257,7 +327,7 @@ var init_005_observation_prompt_id = __esm(() => {
 
 // src/migrations/006-decay-clock.ts
 var migration6, _006_decay_clock_default;
-var init_006_decay_clock = __esm(() => {
+var init__006_decay_clock = __esm(() => {
   migration6 = {
     name: "006-decay-clock",
     async up(client) {
@@ -276,6 +346,26 @@ var init_006_decay_clock = __esm(() => {
     }
   };
   _006_decay_clock_default = migration6;
+});
+
+// src/migrations/007-supersession.ts
+var migration7, _007_supersession_default;
+var init__007_supersession = __esm(() => {
+  migration7 = {
+    name: "007-supersession",
+    async up(client) {
+      const cols = await client.execute("PRAGMA table_info(memories)");
+      const have = new Set(cols.rows.map((r) => r.name));
+      if (!have.has("valid_to")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN valid_to INTEGER");
+      }
+      if (!have.has("superseded_by")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN superseded_by TEXT");
+      }
+      await client.execute("CREATE INDEX IF NOT EXISTS idx_mem_superseded_by ON memories(superseded_by)");
+    }
+  };
+  _007_supersession_default = migration7;
 });
 
 // src/migrations/runner.ts
@@ -362,24 +452,26 @@ async function releaseLock(client) {
 }
 var MIGRATIONS, LOCK_TIMEOUT_MS = 30000, LOCK_WAIT_MS = 5000, LOCK_RETRY_MS = 50;
 var init_runner = __esm(() => {
-  init_001_initial_schema();
-  init_002_range_linked_memories();
-  init_003_raw_messages();
-  init_004_memory_tags();
-  init_005_observation_prompt_id();
-  init_006_decay_clock();
+  init__001_initial_schema();
+  init__002_range_linked_memories();
+  init__003_raw_messages();
+  init__004_memory_tags();
+  init__005_observation_prompt_id();
+  init__006_decay_clock();
+  init__007_supersession();
   MIGRATIONS = [
     _001_initial_schema_default,
     _002_range_linked_memories_default,
     _003_raw_messages_default,
     _004_memory_tags_default,
     _005_observation_prompt_id_default,
-    _006_decay_clock_default
+    _006_decay_clock_default,
+    _007_supersession_default
   ];
 });
 
 // src/keyring.ts
-import { createRequire as createRequire2 } from "module";
+import { createRequire } from "module";
 import { randomBytes } from "crypto";
 function getDbKey(service = KEYRING_SERVICE, account = KEYRING_ACCOUNT_DB_KEY) {
   if (!_EntryCtor)
@@ -408,7 +500,7 @@ function generateDbKey() {
 var KEYRING_SERVICE = "apsolut-cortex", KEYRING_ACCOUNT_DB_KEY = "db-encryption-key", _EntryCtor = null, _loadError = null;
 var init_keyring = __esm(() => {
   try {
-    const require2 = createRequire2(import.meta.url);
+    const require2 = createRequire(import.meta.url);
     _EntryCtor = require2("@napi-rs/keyring").Entry;
   } catch (e) {
     _loadError = e;
@@ -479,44 +571,6 @@ var init_paths = __esm(() => {
 });
 
 // src/db.ts
-var exports_db = {};
-__export(exports_db, {
-  upsertSession: () => upsertSession,
-  upsertProject: () => upsertProject,
-  updateWeight: () => updateWeight,
-  snapshotFileHashes: () => snapshotFileHashes,
-  setMemoryEmbedding: () => setMemoryEmbedding,
-  searchVector: () => searchVector,
-  searchGrep: () => searchGrep,
-  searchBM25: () => searchBM25,
-  purgeRawMessages: () => purgeRawMessages,
-  mergeRRF: () => mergeRRF,
-  markObservationsPromotedByIds: () => markObservationsPromotedByIds,
-  markObservationsPromoted: () => markObservationsPromoted,
-  listMemoriesMissingEmbedding: () => listMemoriesMissingEmbedding,
-  insertRawMessage: () => insertRawMessage,
-  insertObservation: () => insertObservation,
-  insertMemory: () => insertMemory,
-  getUnprocessedObservations: () => getUnprocessedObservations,
-  getSessionObservations: () => getSessionObservations,
-  getRecentSummaries: () => getRecentSummaries,
-  getRawRange: () => getRawRange,
-  getMemoryWithRange: () => getMemoryWithRange,
-  getDb: () => getDb,
-  findDuplicate: () => findDuplicate,
-  diffFileHashes: () => diffFileHashes,
-  deleteMemory: () => deleteMemory,
-  decayAndPrune: () => decayAndPrune,
-  countUnprocessedObservations: () => countUnprocessedObservations,
-  countMemoriesMissingEmbedding: () => countMemoriesMissingEmbedding,
-  cosineSimilarity: () => cosineSimilarity,
-  bumpWeight: () => bumpWeight,
-  applyMMR: () => applyMMR,
-  REGISTRY_PATH: () => REGISTRY_PATH,
-  MODELS_DIR: () => MODELS_DIR,
-  DB_PATH: () => DB_PATH,
-  CORTEX_DIR: () => CORTEX_DIR
-});
 import { existsSync as existsSync2, mkdirSync as mkdirSync2 } from "fs";
 async function getDb() {
   if (_db && _initialized)
@@ -569,93 +623,10 @@ function rowToMemory(r) {
     flag_reason: r.flag_reason,
     source_session_id: r.source_session_id ?? null,
     source_start_msg_idx: r.source_start_msg_idx ?? null,
-    source_end_msg_idx: r.source_end_msg_idx ?? null
+    source_end_msg_idx: r.source_end_msg_idx ?? null,
+    valid_to: r.valid_to ?? null,
+    superseded_by: r.superseded_by ?? null
   };
-}
-async function upsertProject(db, project) {
-  const now = Date.now();
-  await db.execute({
-    sql: `INSERT INTO projects (id, name, path, created_at, last_session)
-          VALUES (?1, ?2, ?3, ?4, ?4)
-          ON CONFLICT(id) DO UPDATE SET
-            last_session = ?4,
-            name         = ?2,
-            path         = COALESCE(?3, projects.path)`,
-    args: [project.id, project.name, project.path ?? null, now]
-  });
-}
-async function upsertSession(db, s) {
-  await db.execute({
-    sql: `INSERT INTO sessions
-            (id, project_id, started_at, ended_at, summary, memories_stored, tool_failures)
-          VALUES (?1, ?2, ?3, ?4, ?5, COALESCE(?6, 0), COALESCE(?7, 0))
-          ON CONFLICT(id) DO UPDATE SET
-            ended_at        = COALESCE(?4, sessions.ended_at),
-            summary         = COALESCE(?5, sessions.summary),
-            memories_stored = COALESCE(?6, sessions.memories_stored),
-            tool_failures   = COALESCE(?7, sessions.tool_failures)`,
-    args: [
-      s.id,
-      s.project_id,
-      Date.now(),
-      s.ended_at ?? null,
-      s.summary ?? null,
-      s.memories_stored ?? null,
-      s.tool_failures ?? null
-    ]
-  });
-}
-async function getRecentSummaries(db, projectId, limit = 3) {
-  const result = await db.execute({
-    sql: `SELECT summary FROM sessions
-          WHERE project_id = ? AND summary IS NOT NULL AND summary != ''
-          ORDER BY started_at DESC LIMIT ?`,
-    args: [projectId, limit]
-  });
-  return result.rows.map((r) => r.summary);
-}
-async function insertObservation(db, obs) {
-  const id = crypto.randomUUID();
-  await db.execute({
-    sql: `INSERT INTO observations (id, session_id, project_id, tool_name, content, category, created_at, prompt_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [
-      id,
-      obs.session_id,
-      obs.project_id,
-      obs.tool_name ?? null,
-      obs.content,
-      obs.category ?? null,
-      Date.now(),
-      obs.prompt_id ?? null
-    ]
-  });
-  return id;
-}
-async function getSessionObservations(db, sessionId) {
-  const result = await db.execute({
-    sql: "SELECT id, tool_name, content, category FROM observations WHERE session_id = ? AND promoted = 0 ORDER BY created_at ASC",
-    args: [sessionId]
-  });
-  return result.rows.map((r) => ({
-    id: r.id,
-    tool_name: r.tool_name,
-    content: r.content,
-    category: r.category
-  }));
-}
-async function getUnprocessedObservations(db, projectId, excludeSessionId, limit = CORTEX_UNPROCESSED_BATCH) {
-  const result = await db.execute({
-    sql: "SELECT id, tool_name, content, category, session_id FROM observations WHERE project_id = ? AND session_id != ? AND promoted = 0 ORDER BY created_at ASC LIMIT ?",
-    args: [projectId, excludeSessionId, limit]
-  });
-  return result.rows.map((r) => ({
-    id: r.id,
-    tool_name: r.tool_name,
-    content: r.content,
-    category: r.category,
-    session_id: r.session_id
-  }));
 }
 async function countUnprocessedObservations(db, projectId) {
   const result = await db.execute({
@@ -663,51 +634,6 @@ async function countUnprocessedObservations(db, projectId) {
     args: [projectId]
   });
   return Number(result.rows[0]?.n ?? 0);
-}
-async function markObservationsPromoted(db, sessionId) {
-  await db.execute({
-    sql: "UPDATE observations SET promoted = 1 WHERE session_id = ?",
-    args: [sessionId]
-  });
-}
-async function markObservationsPromotedByIds(db, ids) {
-  if (ids.length === 0)
-    return 0;
-  const CHUNK = 500;
-  let affected = 0;
-  for (let i = 0;i < ids.length; i += CHUNK) {
-    const chunk = ids.slice(i, i + CHUNK);
-    const result = await db.execute({
-      sql: `UPDATE observations SET promoted = 1 WHERE id IN (${chunk.map(() => "?").join(",")})`,
-      args: chunk
-    });
-    affected += result.rowsAffected;
-  }
-  return affected;
-}
-async function findDuplicate(db, projectId, embedding, threshold = CORTEX_DUPLICATE_THRESHOLD) {
-  const maxDistance = 1 - threshold;
-  const result = await db.execute({
-    sql: `SELECT id, weight, vector_distance_cos(embedding, vector(?)) as distance
-          FROM memories
-          WHERE project_id = ? AND embedding IS NOT NULL
-          ORDER BY distance LIMIT 1`,
-    args: [vecToSql(embedding), projectId]
-  });
-  if (result.rows.length === 0)
-    return null;
-  const row = result.rows[0];
-  const distance = row.distance;
-  if (distance <= maxDistance) {
-    return { id: row.id, weight: row.weight };
-  }
-  return null;
-}
-async function bumpWeight(db, id, boost = CORTEX_BUMP_BOOST) {
-  await db.execute({
-    sql: `UPDATE memories SET weight = MIN(weight + ?, ${CORTEX_WEIGHT_CAP}), last_used = ? WHERE id = ?`,
-    args: [boost, Date.now(), id]
-  });
 }
 async function insertMemory(db, m) {
   const id = crypto.randomUUID();
@@ -775,58 +701,6 @@ async function insertMemory(db, m) {
   }
   return id;
 }
-async function insertRawMessage(db, m) {
-  await db.execute({
-    sql: `INSERT OR IGNORE INTO raw_messages
-            (session_id, msg_idx, role, content, created_at)
-          VALUES (?, ?, ?, ?, ?)`,
-    args: [m.session_id, m.msg_idx, m.role, m.content, m.created_at]
-  });
-}
-async function getRawRange(db, sessionId, startIdx, endIdx) {
-  const result = await db.execute({
-    sql: `SELECT session_id, msg_idx, role, content, created_at
-          FROM raw_messages
-          WHERE session_id = ? AND msg_idx >= ? AND msg_idx < ?
-          ORDER BY msg_idx`,
-    args: [sessionId, startIdx, endIdx]
-  });
-  return result.rows.map((r) => ({
-    session_id: r.session_id,
-    msg_idx: r.msg_idx,
-    role: r.role,
-    content: r.content,
-    created_at: r.created_at
-  }));
-}
-async function getMemoryWithRange(db, memoryId, projectId) {
-  const result = await db.execute(projectId ? {
-    sql: "SELECT * FROM memories WHERE id = ? AND project_id = ?",
-    args: [memoryId, projectId]
-  } : { sql: "SELECT * FROM memories WHERE id = ?", args: [memoryId] });
-  if (result.rows.length === 0)
-    return null;
-  const memory = rowToMemory(result.rows[0]);
-  if (memory.source_session_id === null || memory.source_start_msg_idx === null || memory.source_end_msg_idx === null) {
-    return { memory, rawMessages: [] };
-  }
-  const rawMessages = await getRawRange(db, memory.source_session_id, memory.source_start_msg_idx, memory.source_end_msg_idx);
-  return { memory, rawMessages };
-}
-async function searchBM25(db, projectId, query, limit) {
-  const tokens = query.split(/\s+/).filter((t) => t.length > 0);
-  if (tokens.length === 0)
-    return [];
-  const escaped = tokens.map((t) => `"${t.replace(/"/g, '""')}"`).join(" OR ");
-  const result = await db.execute({
-    sql: `SELECT m.* FROM memories_fts
-          JOIN memories m ON m.rowid = memories_fts.rowid
-          WHERE memories_fts MATCH ? AND m.project_id = ?
-          ORDER BY bm25(memories_fts) LIMIT ?`,
-    args: [escaped, projectId, limit]
-  });
-  return result.rows.map(rowToMemory);
-}
 async function searchGrep(db, projectId, query, limit) {
   const tokens = query.toLowerCase().split(/[^a-z0-9_-]+/).filter((t) => t.length >= 3 && !GREP_STOP_WORDS.has(t));
   if (tokens.length === 0)
@@ -839,7 +713,7 @@ async function searchGrep(db, projectId, query, limit) {
   }
   const result = await db.execute({
     sql: `SELECT * FROM memories
-          WHERE project_id = ? AND (${orClauses})
+          WHERE project_id = ? AND valid_to IS NULL AND (${orClauses})
           ORDER BY created_at DESC`,
     args
   });
@@ -852,171 +726,27 @@ async function searchGrep(db, projectId, query, limit) {
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map((s) => s.memory);
 }
-async function searchVector(db, projectId, queryEmb, limit) {
+async function listReplaced(db, projectId) {
   const result = await db.execute({
-    sql: `SELECT *, vector_distance_cos(embedding, vector(?)) as distance
-          FROM memories
-          WHERE project_id = ? AND embedding IS NOT NULL
-          ORDER BY distance LIMIT ?`,
-    args: [vecToSql(queryEmb), projectId, limit]
+    sql: `SELECT m.id, m.content, m.valid_to, n.content AS replacement
+          FROM memories m LEFT JOIN memories n ON n.id = m.superseded_by
+          WHERE m.project_id = ? AND m.valid_to IS NOT NULL
+          ORDER BY m.valid_to DESC`,
+    args: [projectId]
   });
   return result.rows.map((r) => ({
-    ...rowToMemory(r),
-    similarity: 1 - r.distance
+    id: r.id,
+    content: r.content,
+    valid_to: r.valid_to,
+    replacement: r.replacement
   }));
 }
-function cosineSimilarity(a, b) {
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0;i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  const d = Math.sqrt(na) * Math.sqrt(nb);
-  return d === 0 ? 0 : dot / d;
-}
-function mergeRRF(list1, list2, limit, allItems) {
-  const k = CORTEX_RRF_K;
-  const scores = new Map;
-  list1.forEach((r, i) => scores.set(r.id, (scores.get(r.id) ?? 0) + 1 / (i + k)));
-  list2.forEach((r, i) => scores.set(r.id, (scores.get(r.id) ?? 0) + 1 / (i + k)));
-  const ordered = [...scores.entries()].sort(([, a], [, b]) => b - a);
-  const best = ordered[0]?.[1] ?? 0;
-  const out = [];
-  for (const [id, score] of ordered.slice(0, limit)) {
-    const item = allItems.get(id);
-    if (!item)
-      continue;
-    out.push({ ...item, rrf: best > 0 ? score / best : 0 });
-  }
-  return out;
-}
-function applyMMR(candidates, queryEmb, limit, lambda = CORTEX_MMR_LAMBDA) {
-  if (candidates.length <= limit)
-    return candidates.slice(0, limit);
-  const selected = [];
-  const remaining = [...candidates];
-  const embOf = (m) => m.embedding ? new Float32Array(m.embedding) : null;
-  const relevanceOf = (cand) => {
-    if (typeof cand.rrf === "number")
-      return cand.rrf;
-    if (typeof cand.similarity === "number")
-      return cand.similarity;
-    const e = embOf(cand);
-    return queryEmb && e ? cosineSimilarity(queryEmb, e) : 0;
-  };
-  while (selected.length < limit && remaining.length > 0) {
-    let bestIdx = 0;
-    let bestScore = -Infinity;
-    for (let i = 0;i < remaining.length; i++) {
-      const cand = remaining[i];
-      const candEmb = embOf(cand);
-      const relevance = relevanceOf(cand);
-      const maxSim = candEmb ? selected.reduce((max, s) => {
-        const se = embOf(s);
-        if (!se)
-          return max;
-        return Math.max(max, cosineSimilarity(candEmb, se));
-      }, 0) : 0;
-      const score = lambda * relevance - (1 - lambda) * maxSim;
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = i;
-      }
-    }
-    selected.push(remaining[bestIdx]);
-    remaining.splice(bestIdx, 1);
-  }
-  return selected;
-}
-async function updateWeight(db, id, score, projectId) {
+async function restoreMemory(db, id) {
   const result = await db.execute({
-    sql: `UPDATE memories
-             SET weight     = ?1 * (?2 / 3.0) + (1 - ?1) * weight,
-                 used_count = used_count + 1,
-                 last_used  = ?3,
-                 trust      = CASE
-                   WHEN trust = 'observed'
-                        AND (?1 * (?2 / 3.0) + (1 - ?1) * weight > ?4
-                             OR used_count + 1 >= ?5)
-                   THEN 'validated' ELSE trust END
-           WHERE id = ?6 AND (?7 IS NULL OR project_id = ?7)`,
-    args: [
-      CORTEX_WEIGHT_ALPHA,
-      score,
-      Date.now(),
-      CORTEX_PROMOTE_WEIGHT,
-      CORTEX_PROMOTE_USES,
-      id,
-      projectId ?? null
-    ]
+    sql: "UPDATE memories SET valid_to = NULL, superseded_by = NULL WHERE id = ? AND valid_to IS NOT NULL",
+    args: [id]
   });
   return result.rowsAffected > 0;
-}
-async function deleteMemory(db, id, projectId) {
-  const result = await db.execute({
-    sql: "DELETE FROM memories WHERE id = ? AND project_id = ?",
-    args: [id, projectId]
-  });
-  if (result.rowsAffected === 0)
-    return false;
-  await db.execute({ sql: "DELETE FROM memory_tags WHERE memory_id = ?", args: [id] });
-  return true;
-}
-async function purgeRawMessages(db, retentionDays) {
-  if (!Number.isFinite(retentionDays) || retentionDays <= 0)
-    return 0;
-  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-  const result = await db.execute({
-    sql: `DELETE FROM raw_messages
-          WHERE created_at < ?
-            AND NOT EXISTS (
-              SELECT 1 FROM memories m
-              WHERE m.source_session_id = raw_messages.session_id
-                AND m.trust IN ('proven', 'canonical')
-                AND m.source_start_msg_idx IS NOT NULL
-                AND m.source_end_msg_idx IS NOT NULL
-                AND raw_messages.msg_idx >= m.source_start_msg_idx
-                AND raw_messages.msg_idx <  m.source_end_msg_idx
-            )`,
-    args: [cutoff]
-  });
-  return result.rowsAffected;
-}
-async function decayAndPrune(db, projectId) {
-  const now = Date.now();
-  const cutoff = now - CORTEX_DECAY_DAYS * 24 * 60 * 60 * 1000;
-  const decayResult = await db.execute({
-    sql: `UPDATE memories
-          SET weight = weight * CASE
-            WHEN trust IN ('proven', 'canonical') THEN 1.0
-            WHEN trust = 'validated' THEN ?
-            ELSE ?
-          END,
-          last_decay_at = ?
-          WHERE project_id = ?
-            AND trust NOT IN ('canonical')
-            AND COALESCE(last_decay_at, created_at) < ?
-            AND (last_used IS NULL OR last_used < ?)`,
-    args: [
-      CORTEX_DECAY_VALIDATED,
-      CORTEX_DECAY_OBSERVED,
-      now,
-      projectId,
-      cutoff,
-      cutoff
-    ]
-  });
-  const pruneResult = await db.execute({
-    sql: `DELETE FROM memories
-          WHERE project_id = ? AND weight < ?
-            AND trust NOT IN ('proven', 'canonical')`,
-    args: [projectId, CORTEX_PRUNE_WEIGHT]
-  });
-  return {
-    decayed: decayResult.rowsAffected,
-    pruned: pruneResult.rowsAffected
-  };
 }
 async function countMemoriesMissingEmbedding(db, projectId) {
   const result = projectId ? await db.execute({
@@ -1046,30 +776,10 @@ async function setMemoryEmbedding(db, id, embedding) {
   });
   return result.rowsAffected > 0;
 }
-async function snapshotFileHashes(db, projectId, hashes) {
-  const now = Date.now();
-  await db.batch(hashes.map((h) => ({
-    sql: "INSERT OR REPLACE INTO file_hashes (project_id, path, hash, updated_at) VALUES (?, ?, ?, ?)",
-    args: [projectId, h.path, h.hash, now]
-  })), "write");
-}
-async function diffFileHashes(db, projectId, currentHashes) {
-  const changed = [];
-  for (const cur of currentHashes) {
-    const result = await db.execute({
-      sql: "SELECT hash FROM file_hashes WHERE project_id = ? AND path = ?",
-      args: [projectId, cur.path]
-    });
-    const prev = result.rows[0];
-    if (!prev || prev.hash !== cur.hash) {
-      changed.push(cur.path);
-    }
-  }
-  return changed;
-}
 var _db = null, _initialized = false, GREP_STOP_WORDS;
 var init_db = __esm(() => {
   init_config();
+  init_dedup();
   init_runner();
   init_keyring();
   init_validate();
@@ -1117,15 +827,85 @@ var init_db = __esm(() => {
   ]);
 });
 
+// src/launch.ts
+import { execFileSync as execFileSync2, spawn } from "child_process";
+import { existsSync as existsSync9, readFileSync as readFileSync5 } from "fs";
+import { delimiter, join as join6 } from "path";
+function keyFromEnvText(text) {
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:export\s+)?APSOLUT_CORTEX_ANTHROPIC_API_KEY\s*=\s*(.*?)\s*$/);
+    if (!match)
+      continue;
+    const quoted = match[1].match(/^(["'])(.*?)\1/);
+    const value = quoted ? quoted[2] : match[1].replace(/\s+#.*$/, "");
+    return value || undefined;
+  }
+  return;
+}
+function resolveKey(envFiles) {
+  let value = process.env[KEY_VAR]?.trim();
+  for (const file of envFiles) {
+    if (value)
+      break;
+    if (existsSync9(file))
+      value = keyFromEnvText(readFileSync5(file, "utf-8"));
+  }
+  if (!value) {
+    throw new Error(`no ${KEY_VAR} found. Set it, or a 1Password op:// reference, in ${envFiles[0]}`);
+  }
+  if (!value.startsWith("op://"))
+    return value;
+  try {
+    return execFileSync2("op", ["read", "--no-newline", value], {
+      encoding: "utf-8",
+      stdio: ["inherit", "pipe", "inherit"]
+    }).trim();
+  } catch (e) {
+    const missing = e.code === "ENOENT";
+    throw new Error(missing ? "the 1Password CLI (`op`) is not installed or not on PATH" : `1Password could not read ${value}`);
+  }
+}
+function findClaude() {
+  if (process.platform !== "win32")
+    return "claude";
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+  for (const name of ["claude.exe", "claude.cmd"]) {
+    for (const dir of dirs)
+      if (existsSync9(join6(dir, name)))
+        return join6(dir, name);
+  }
+  throw new Error("`claude` is not on PATH");
+}
+function launchClaude(args, envFiles) {
+  const claude = findClaude();
+  const viaShell = claude.endsWith(".cmd");
+  if (viaShell && args.some((a) => /["%\r\n]/.test(a))) {
+    throw new Error('arguments containing " or % cannot be passed to claude.cmd; type them inside Claude Code instead');
+  }
+  const env = { ...process.env, [KEY_VAR]: resolveKey(envFiles) };
+  return new Promise((resolve, reject) => {
+    const child = viaShell ? spawn([claude, ...args].map((a) => `"${a}"`).join(" "), { stdio: "inherit", env, shell: true }) : spawn(claude, args, { stdio: "inherit", env });
+    const ignore = () => {};
+    process.on("SIGINT", ignore);
+    child.on("error", reject);
+    child.on("close", (code) => {
+      process.off("SIGINT", ignore);
+      resolve(code ?? 1);
+    });
+  });
+}
+var KEY_VAR = "APSOLUT_CORTEX_ANTHROPIC_API_KEY";
+var init_launch = () => {};
+
 // src/cli.ts
 import {
-  existsSync as existsSync9,
+  existsSync as existsSync10,
   mkdirSync as mkdirSync7,
-  readFileSync as readFileSync5,
+  readFileSync as readFileSync6,
   rmSync,
   writeFileSync as writeFileSync5
 } from "fs";
-import { join as join6, resolve, dirname as dirname4, sep } from "path";
+import { join as join7, resolve, dirname as dirname4, sep } from "path";
 import { homedir as homedir4 } from "os";
 import { fileURLToPath, pathToFileURL } from "url";
 
@@ -1169,7 +949,7 @@ function buildHookEntries(hookCmd) {
     PostToolUse: cmd("post-tool-use", { async: true }),
     PostToolUseFailure: cmd("post-tool-use", { async: true }),
     Stop: cmd("stop", { async: true }),
-    SessionEnd: cmd("session-end"),
+    SessionEnd: cmd("session-end", { timeout: 60 }),
     PreCompact: cmd("pre-compact", { timeout: 60, asyncRewake: true })
   };
 }
@@ -1399,8 +1179,8 @@ async function snapshot(label = "manual") {
   }
   ensureBackupDir();
   const dest = join3(BACKUP_DIR, `${label}-${timestamp()}.db`);
-  const { getDb: getDb2 } = await Promise.resolve().then(() => (init_db(), exports_db));
-  return snapshotFrom(await getDb2(), DB_PATH, dest);
+  await Promise.resolve().then(() => init_db());
+  return snapshotFrom(await getDb(), DB_PATH, dest);
 }
 async function snapshotFrom(db, sourcePath, dest) {
   try {
@@ -1600,7 +1380,9 @@ function frontmatter(m, projectName) {
     ["created_at", isoDate(m.created_at)],
     ["last_used", m.last_used ? isoDate(m.last_used) : null],
     ["source", m.source],
-    ["source_session_id", m.source_session_id]
+    ["source_session_id", m.source_session_id],
+    ["valid_to", m.valid_to ? isoDate(m.valid_to) : null],
+    ["superseded_by", m.superseded_by]
   ];
   const lines = ["---"];
   for (const [k, v] of fields) {
@@ -1799,27 +1581,8 @@ async function exportVault(db, opts = {}) {
   const sql = projectIdFilter ? "SELECT * FROM memories WHERE project_id = ?" : "SELECT * FROM memories";
   const args = projectIdFilter ? [projectIdFilter] : [];
   const result = await db.execute({ sql, args });
-  const memories = result.rows.map((r) => ({
-    id: r.id,
-    project_id: r.project_id,
-    tier: r.tier,
-    category: r.category,
-    trust: r.trust,
-    content: r.content,
-    context: r.context,
-    source: r.source,
-    embedding: r.embedding,
-    weight: r.weight,
-    used_count: r.used_count,
-    last_used: r.last_used,
-    created_at: r.created_at,
-    session_id: r.session_id,
-    flagged: r.flagged,
-    flag_reason: r.flag_reason,
-    source_session_id: r.source_session_id ?? null,
-    source_start_msg_idx: r.source_start_msg_idx ?? null,
-    source_end_msg_idx: r.source_end_msg_idx ?? null
-  }));
+  const memories = result.rows.map(rowToMemory);
+  const current = memories.filter((m) => m.valid_to === null);
   const tagRows = await db.execute("SELECT memory_id, tag FROM memory_tags ORDER BY memory_id, tag");
   const tagsByMemory = new Map;
   for (const r of tagRows.rows) {
@@ -1832,9 +1595,11 @@ async function exportVault(db, opts = {}) {
   const byProject = new Map;
   for (const m of memories) {
     const pName = projectName.get(m.project_id) ?? "unknown";
-    if (!byProject.has(pName))
-      byProject.set(pName, []);
-    byProject.get(pName).push(m);
+    if (m.valid_to === null) {
+      if (!byProject.has(pName))
+        byProject.set(pName, []);
+      byProject.get(pName).push(m);
+    }
     const fname = memoryFilename(m, pName);
     wantedFiles.add(fname);
     const tags = tagsByMemory.get(m.id) ?? [];
@@ -1860,7 +1625,7 @@ async function exportVault(db, opts = {}) {
     if (!existsSync6(byProjectDir))
       mkdirSync6(byProjectDir, { recursive: true });
     const byCategory = new Map;
-    for (const m of memories) {
+    for (const m of current) {
       if (!byCategory.has(m.category))
         byCategory.set(m.category, []);
       byCategory.get(m.category).push(m);
@@ -1892,7 +1657,7 @@ async function exportVault(db, opts = {}) {
         } catch {}
       }
     }
-    writeFileSync3(join4(vaultDir, "_health.md"), healthPage(memories, (id) => projectName.get(id) ?? "unknown"));
+    writeFileSync3(join4(vaultDir, "_health.md"), healthPage(current, (id) => projectName.get(id) ?? "unknown"));
   }
   if (!projectIdFilter) {
     writeFileSync3(indexPath, indexFile(byProject));
@@ -2126,6 +1891,11 @@ async function previewDeletion(db, filters, sampleSize = 5) {
 }
 async function applyDeletion(db, filters) {
   const { sql, args } = buildDeleteQuery(filters);
+  await db.execute({
+    sql: `UPDATE memories SET valid_to = NULL, superseded_by = NULL
+          WHERE superseded_by IN (${sql.replace(/^DELETE FROM memories/, "SELECT id FROM memories")})`,
+    args
+  });
   const result = await db.execute({ sql, args });
   await db.execute("DELETE FROM memory_tags WHERE memory_id NOT IN (SELECT id FROM memories)");
   return result.rowsAffected;
@@ -2136,15 +1906,15 @@ var __filename2 = fileURLToPath(import.meta.url);
 var __dirname2 = dirname4(__filename2);
 var PACKAGE_ROOT = resolve(__dirname2, "..");
 var IS_DIST = __dirname2.endsWith("dist") || __dirname2.includes(`${sep}dist${sep}`);
-var PKG_VERSION = JSON.parse(readFileSync5(join6(PACKAGE_ROOT, "package.json"), "utf-8")).version;
+var PKG_VERSION = JSON.parse(readFileSync6(join7(PACKAGE_ROOT, "package.json"), "utf-8")).version;
 var PROJECT_ROOT = process.cwd();
-var CLAUDE_SETTINGS = join6(homedir4(), ".claude", "settings.json");
-var MCP_JSON = join6(PROJECT_ROOT, ".mcp.json");
-var PROJECT_APSOLUT = join6(PROJECT_ROOT, ".apsolut-cortex");
-var PROJECT_CONFIG = join6(PROJECT_APSOLUT, "project.json");
-var PROJECT_CLAUDE_DIR = join6(PROJECT_ROOT, ".claude");
-var PROJECT_SETTINGS_LOCAL = join6(PROJECT_CLAUDE_DIR, "settings.local.json");
-var PROJECT_SETTINGS = join6(PROJECT_CLAUDE_DIR, "settings.json");
+var CLAUDE_SETTINGS = join7(homedir4(), ".claude", "settings.json");
+var MCP_JSON = join7(PROJECT_ROOT, ".mcp.json");
+var PROJECT_APSOLUT = join7(PROJECT_ROOT, ".apsolut-cortex");
+var PROJECT_CONFIG = join7(PROJECT_APSOLUT, "project.json");
+var PROJECT_CLAUDE_DIR = join7(PROJECT_ROOT, ".claude");
+var PROJECT_SETTINGS_LOCAL = join7(PROJECT_CLAUDE_DIR, "settings.local.json");
+var PROJECT_SETTINGS = join7(PROJECT_CLAUDE_DIR, "settings.json");
 var cmd = process.argv[2];
 switch (cmd) {
   case "init":
@@ -2162,11 +1932,17 @@ switch (cmd) {
   case "export":
     await exportCmd();
     break;
+  case "claude":
+    await claudeCmd(process.argv.slice(3));
+    break;
   case "promote":
     await promoteCmd(process.argv[3]);
     break;
   case "demote":
     await demoteCmd(process.argv[3]);
+    break;
+  case "reinstate":
+    await reinstateCmd(process.argv[3]);
     break;
   case "tag":
     await tagCmd(process.argv[3], process.argv[4]);
@@ -2238,11 +2014,13 @@ switch (cmd) {
   │  Commands:                                       │
   │    init        Set up memory for a project       │
   │    status      Show memory stats                 │
+  │    claude      Start Claude Code with your key   │
   │    migrate     Apply pending schema migrations   │
   │    correct     Flag last retrieval as a miss     │
   │    export      Export memories to Obsidian vault │
   │    promote     Promote a memory trust tier       │
   │    demote      Demote a memory trust tier        │
+  │    reinstate   Bring back a replaced memory      │
   │    tag/untag   Add/remove a tag                  │
   │    grep        Substring search across memories  │
   │    delete      Single or bulk delete (--id, etc) │
@@ -2262,8 +2040,8 @@ switch (cmd) {
 `);
 }
 async function runHook(name) {
-  const hookPath = IS_DIST ? join6(PACKAGE_ROOT, "scripts", `${name}.js`) : join6(__dirname2, "hooks", `${name}.ts`);
-  if (!existsSync9(hookPath)) {
+  const hookPath = IS_DIST ? join7(PACKAGE_ROOT, "scripts", `${name}.js`) : join7(__dirname2, "hooks", `${name}.ts`);
+  if (!existsSync10(hookPath)) {
     process.stderr.write(`[apsolut-cortex] hook not found: ${hookPath}
 `);
     process.exit(0);
@@ -2274,13 +2052,13 @@ async function init() {
   console.log(`
 [apsolut-cortex] init
 `);
-  if (!existsSync9(PROJECT_APSOLUT)) {
+  if (!existsSync10(PROJECT_APSOLUT)) {
     mkdirSync7(PROJECT_APSOLUT, { recursive: true });
   }
   let projectId;
   let projectName;
-  if (existsSync9(PROJECT_CONFIG)) {
-    const existing = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+  if (existsSync10(PROJECT_CONFIG)) {
+    const existing = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
     projectId = existing.id;
     projectName = existing.name;
     console.log(`[apsolut-cortex] ✓ Project already initialised: ${projectName}`);
@@ -2298,13 +2076,13 @@ async function init() {
   }
   registerProject(projectId, projectName, PROJECT_ROOT);
   console.log(`[apsolut-cortex] ✓ Registered in ~/.apsolut-cortex/registry.json`);
-  const mcpServerPath = IS_DIST ? join6(__dirname2, "mcp", "server.js") : join6(__dirname2, "mcp", "server.ts");
+  const mcpServerPath = IS_DIST ? join7(__dirname2, "mcp", "server.js") : join7(__dirname2, "mcp", "server.ts");
   const mcpCommand = IS_DIST ? "node" : "bun";
   const mcpArgs = [mcpServerPath];
   let mcp = {};
-  if (existsSync9(MCP_JSON)) {
+  if (existsSync10(MCP_JSON)) {
     try {
-      mcp = JSON.parse(readFileSync5(MCP_JSON, "utf-8"));
+      mcp = JSON.parse(readFileSync6(MCP_JSON, "utf-8"));
     } catch {}
   }
   const servers = mcp.mcpServers ?? {};
@@ -2316,7 +2094,7 @@ async function init() {
   mcp.mcpServers = servers;
   writeFileSync5(MCP_JSON, JSON.stringify(mcp, null, 2));
   console.log(`[apsolut-cortex] ✓ Written .mcp.json`);
-  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join6(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
+  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join7(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
   const hookEntries = buildHookEntries(hookCmd);
   const written = writeHooks(PROJECT_SETTINGS_LOCAL, hookEntries);
   if (written === null) {
@@ -2332,39 +2110,39 @@ async function init() {
     console.log(`[apsolut-cortex]   (hooks are per-project now — other projects are no longer affected)`);
   }
   const SKILL_NAMES = ["apsolut-recall", "apsolut-store", "apsolut-status", "apsolut-forget"];
-  const skillsSource = join6(PACKAGE_ROOT, "skills");
-  const skillsTarget = join6(homedir4(), ".claude", "skills");
-  if (!existsSync9(skillsTarget))
+  const skillsSource = join7(PACKAGE_ROOT, "skills");
+  const skillsTarget = join7(homedir4(), ".claude", "skills");
+  if (!existsSync10(skillsTarget))
     mkdirSync7(skillsTarget, { recursive: true });
   const OLD_SKILL_NAMES = ["remember", "store", "status", "forget"];
   for (const old of OLD_SKILL_NAMES) {
-    const oldSkill = join6(skillsTarget, old, "SKILL.md");
-    if (existsSync9(oldSkill)) {
-      const content = readFileSync5(oldSkill, "utf-8");
+    const oldSkill = join7(skillsTarget, old, "SKILL.md");
+    if (existsSync10(oldSkill)) {
+      const content = readFileSync6(oldSkill, "utf-8");
       if (content.includes("memory_")) {
-        rmSync(join6(skillsTarget, old), { recursive: true, force: true });
+        rmSync(join7(skillsTarget, old), { recursive: true, force: true });
       }
     }
   }
   let skillsCopied = 0;
   for (const name of SKILL_NAMES) {
-    const src = join6(skillsSource, name, "SKILL.md");
-    const destDir = join6(skillsTarget, name);
-    const dest = join6(destDir, "SKILL.md");
-    if (!existsSync9(src))
+    const src = join7(skillsSource, name, "SKILL.md");
+    const destDir = join7(skillsTarget, name);
+    const dest = join7(destDir, "SKILL.md");
+    if (!existsSync10(src))
       continue;
-    const srcContent = readFileSync5(src, "utf-8");
-    if (existsSync9(dest) && readFileSync5(dest, "utf-8") === srcContent)
+    const srcContent = readFileSync6(src, "utf-8");
+    if (existsSync10(dest) && readFileSync6(dest, "utf-8") === srcContent)
       continue;
-    if (!existsSync9(destDir))
+    if (!existsSync10(destDir))
       mkdirSync7(destDir, { recursive: true });
     writeFileSync5(dest, srcContent);
     skillsCopied++;
   }
   console.log(skillsCopied > 0 ? `[apsolut-cortex] ✓ Copied ${skillsCopied} skills to ~/.claude/skills/ (/${SKILL_NAMES.join(", /")})` : `[apsolut-cortex] ✓ Skills already installed`);
-  const gitignore = join6(PROJECT_ROOT, ".gitignore");
-  if (existsSync9(gitignore)) {
-    const content = readFileSync5(gitignore, "utf-8");
+  const gitignore = join7(PROJECT_ROOT, ".gitignore");
+  if (existsSync10(gitignore)) {
+    const content = readFileSync6(gitignore, "utf-8");
     if (!content.includes(".apsolut-cortex/")) {
       writeFileSync5(gitignore, content + `
 # apsolut-cortex
@@ -2400,7 +2178,7 @@ async function init() {
   ${d("──────────────────────────────────────────────────────────")}
 
   Restart Claude Code, then say ${y('"/apsolut-recall <topic>"')} to search.
-  compression: ANTHROPIC_API_KEY → ollama fallback → loud error
+  compression: Anthropic key → ollama fallback → loud error
 
 `;
   console.log(BANNER);
@@ -2422,9 +2200,9 @@ async function doctor() {
 [apsolut-cortex] doctor · v${PKG_VERSION}
 `);
   let project = null;
-  if (existsSync9(PROJECT_CONFIG)) {
+  if (existsSync10(PROJECT_CONFIG)) {
     try {
-      project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+      project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
     } catch {}
   }
   if (project?.id) {
@@ -2468,7 +2246,7 @@ async function doctor() {
     console.log(`${y("⚠")} No apsolut-cortex entry in .mcp.json — Claude has no memory_* tools here.`);
     console.log(`    Fix: apsolut-cortex init`);
   }
-  if (!existsSync9(DB_PATH)) {
+  if (!existsSync10(DB_PATH)) {
     console.log(`${y("⚠")} No database yet at ${DB_PATH} (created on first hook run).`);
   } else if (project?.id) {
     try {
@@ -2489,11 +2267,15 @@ async function doctor() {
     }
   }
   const breaker = getBreakerState();
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.log(`${y("⚠")} ANTHROPIC_API_KEY not set in this shell — compression falls back to Ollama.`);
+  const unresolved = process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY?.trim().startsWith("op://");
+  if (unresolved) {
+    console.log(`${y("⚠")} APSOLUT_CORTEX_ANTHROPIC_API_KEY is an unresolved 1Password reference — start Claude Code with \`apsolut-cortex claude\`.`);
+  }
+  if (!anthropicKey()) {
+    console.log(`${y("⚠")} No Anthropic API key in this shell — compression falls back to Ollama.`);
     console.log(`    Hooks inherit Claude Code's environment, not your shell profile.`);
   } else {
-    console.log(`${g("✓")} ANTHROPIC_API_KEY present (Haiku compression available)`);
+    console.log(`${g("✓")} Anthropic API key present (Haiku compression available)`);
   }
   if (breaker.failures > 0) {
     const mins = Math.round((Date.now() - breaker.lastFailure) / 60000);
@@ -2503,7 +2285,7 @@ async function doctor() {
       console.log(`    Fixed the provider already? Clear it: apsolut-cortex db reset-breaker`);
     }
   }
-  if (existsSync9(DB_PATH) && project?.id) {
+  if (existsSync10(DB_PATH) && project?.id) {
     try {
       const db = await getDb();
       const missing = await countMemoriesMissingEmbedding(db, project.id);
@@ -2568,14 +2350,14 @@ async function doctor() {
   console.log("");
 }
 async function status() {
-  if (!existsSync9(PROJECT_CONFIG)) {
+  if (!existsSync10(PROJECT_CONFIG)) {
     console.log("[apsolut-cortex] No project found. Run: apsolut-cortex init");
     process.exit(1);
   }
-  const project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+  const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
   const db = await getDb();
   const totalResult = await db.execute({
-    sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ?",
+    sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL",
     args: [project.id]
   });
   const total = totalResult.rows[0]?.n ?? 0;
@@ -2585,7 +2367,7 @@ async function status() {
   });
   const sessions = sessionsResult.rows[0]?.n ?? 0;
   const byTrustResult = await db.execute({
-    sql: "SELECT trust, COUNT(*) as n FROM memories WHERE project_id = ? GROUP BY trust",
+    sql: "SELECT trust, COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL GROUP BY trust",
     args: [project.id]
   });
   const byTrust = byTrustResult.rows;
@@ -2692,6 +2474,18 @@ async function correctCmd(args) {
     console.log(`[apsolut-cortex]   (pass --with "<correct answer>" to also store the fix as a new memory)`);
   }
 }
+async function claudeCmd(args) {
+  await Promise.resolve().then(() => init_launch());
+  try {
+    process.exitCode = await launchClaude(args, [
+      join7(CORTEX_DIR, ".env.local"),
+      join7(PACKAGE_ROOT, ".env.local")
+    ]);
+  } catch (e) {
+    console.error(`[apsolut-cortex] ${e instanceof Error ? e.message : e}`);
+    process.exitCode = 1;
+  }
+}
 async function promoteCmd(id) {
   if (!id) {
     console.log("[apsolut-cortex] usage: apsolut-cortex promote <memory-id>");
@@ -2726,6 +2520,31 @@ async function demoteCmd(id) {
   else
     console.log(`[apsolut-cortex] ✓ Demoted ${id}: ${result.previous} → ${result.next}`);
 }
+async function reinstateCmd(id) {
+  const db = await getDb();
+  if (!id) {
+    if (!existsSync10(PROJECT_CONFIG)) {
+      console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init");
+      return;
+    }
+    const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
+    const replaced = await listReplaced(db, project.id);
+    console.log(`[apsolut-cortex] ${replaced.length} replaced memories in ${project.name}. Bring one back with: apsolut-cortex reinstate <memory-id>`);
+    for (const r of replaced) {
+      console.log(`
+  ${r.id}  (${new Date(r.valid_to).toISOString().slice(0, 10)})`);
+      console.log(`    was: ${r.content}`);
+      console.log(`    now: ${r.replacement ?? "(replacement no longer stored)"}`);
+    }
+    return;
+  }
+  if (await restoreMemory(db, id))
+    console.log(`[apsolut-cortex] ✓ Reinstated ${id}. It is returned by search again.`);
+  else {
+    console.log(`[apsolut-cortex] No replaced memory found with id "${id}".`);
+    process.exitCode = 1;
+  }
+}
 async function tagCmd(id, tag) {
   if (!id || !tag) {
     console.log("[apsolut-cortex] usage: apsolut-cortex tag <memory-id> <tag>");
@@ -2755,12 +2574,12 @@ async function grepCmd(args) {
     console.log("[apsolut-cortex] usage: apsolut-cortex grep <pattern>");
     return;
   }
-  if (!existsSync9(PROJECT_CONFIG)) {
+  if (!existsSync10(PROJECT_CONFIG)) {
     console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init");
     process.exitCode = 1;
     return;
   }
-  const project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+  const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
   const db = await getDb();
   const hits = await grepMemories(db, project.id, pattern, 50);
   if (hits.length === 0) {
@@ -2830,10 +2649,10 @@ async function installHooksCmd(args) {
   if (!IS_DIST && !args.includes("--force")) {
     console.log(`[apsolut-cortex] install-hooks is intended for npm-installed users.`);
     console.log(`[apsolut-cortex] In dev mode, run with --force to wire hooks that point at`);
-    console.log(`[apsolut-cortex] this working copy (${join6(__dirname2, "cli.ts")}).`);
+    console.log(`[apsolut-cortex] this working copy (${join7(__dirname2, "cli.ts")}).`);
     return;
   }
-  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join6(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
+  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join7(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
   const target = global ? CLAUDE_SETTINGS : PROJECT_SETTINGS_LOCAL;
   const entries = buildHookEntries(hookCmd);
   const written = writeHooks(target, entries);
@@ -2855,7 +2674,7 @@ async function installHooksCmd(args) {
   console.log(`[apsolut-cortex]   Restart any open Claude Code session for the new hooks to apply.`);
 }
 async function exportCmd() {
-  if (!existsSync9(DB_PATH)) {
+  if (!existsSync10(DB_PATH)) {
     console.log(`[apsolut-cortex] No database at ${DB_PATH} — nothing to export yet.`);
     process.exitCode = 1;
     return;
@@ -2869,7 +2688,7 @@ async function exportCmd() {
   console.log(`[apsolut-cortex]   Open ${OBSIDIAN_DIR} as an Obsidian vault to browse.`);
 }
 async function backupCmd() {
-  if (!existsSync9(DB_PATH)) {
+  if (!existsSync10(DB_PATH)) {
     console.log(`[apsolut-cortex] No database at ${DB_PATH} — nothing to back up yet.`);
     process.exitCode = 1;
     return;
@@ -2905,7 +2724,7 @@ async function restoreCmd(target, args) {
 [apsolut-cortex] Restore one with: apsolut-cortex restore <path> --yes`);
     return;
   }
-  if (!existsSync9(target)) {
+  if (!existsSync10(target)) {
     console.log(`[apsolut-cortex] Snapshot not found: ${target}`);
     console.log(`[apsolut-cortex] Run \`apsolut-cortex restore\` with no arguments to list snapshots.`);
     process.exitCode = 1;
@@ -2932,9 +2751,9 @@ async function restoreCmd(target, args) {
 async function reembedCmd(args) {
   const allProjects = args.includes("--all");
   let project = null;
-  if (existsSync9(PROJECT_CONFIG)) {
+  if (existsSync10(PROJECT_CONFIG)) {
     try {
-      project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+      project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
     } catch {}
   }
   if (!allProjects && !project?.id) {
@@ -3057,8 +2876,8 @@ async function evalCmd(subcommand) {
     console.log("    bun run src/cli.ts eval run");
     return;
   }
-  const evalsRoot = join6(PACKAGE_ROOT, "evals");
-  const runnerModule = pathToFileURL(join6(evalsRoot, "runner.ts")).href;
+  const evalsRoot = join7(PACKAGE_ROOT, "evals");
+  const runnerModule = pathToFileURL(join7(evalsRoot, "runner.ts")).href;
   const {
     runEvals,
     formatResult,
@@ -3096,9 +2915,9 @@ async function evalCmd(subcommand) {
   }
 }
 function uninstall() {
-  if (existsSync9(MCP_JSON)) {
+  if (existsSync10(MCP_JSON)) {
     try {
-      const mcp = JSON.parse(readFileSync5(MCP_JSON, "utf-8"));
+      const mcp = JSON.parse(readFileSync6(MCP_JSON, "utf-8"));
       if (mcp.mcpServers?.["apsolut-cortex"]) {
         delete mcp.mcpServers["apsolut-cortex"];
         writeFileSync5(MCP_JSON, JSON.stringify(mcp, null, 2));
@@ -3117,14 +2936,14 @@ function uninstall() {
     }
   }
   const SKILL_NAMES = ["apsolut-recall", "apsolut-store", "apsolut-status", "apsolut-forget", "remember", "store", "status", "forget"];
-  const skillsDir = join6(homedir4(), ".claude", "skills");
+  const skillsDir = join7(homedir4(), ".claude", "skills");
   let skillsRemoved = 0;
   for (const name of SKILL_NAMES) {
-    const skillFile = join6(skillsDir, name, "SKILL.md");
-    if (existsSync9(skillFile)) {
-      const content = readFileSync5(skillFile, "utf-8");
+    const skillFile = join7(skillsDir, name, "SKILL.md");
+    if (existsSync10(skillFile)) {
+      const content = readFileSync6(skillFile, "utf-8");
       if (content.includes("memory_")) {
-        rmSync(join6(skillsDir, name), { recursive: true, force: true });
+        rmSync(join7(skillsDir, name), { recursive: true, force: true });
         skillsRemoved++;
       }
     }

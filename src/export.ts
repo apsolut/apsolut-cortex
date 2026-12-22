@@ -23,7 +23,7 @@ import {
 } from "fs";
 import { join } from "path";
 import type { Client } from "@libsql/client";
-import { CORTEX_DIR, type Memory } from "./db.js";
+import { CORTEX_DIR, rowToMemory, type Memory } from "./db.js";
 
 export const OBSIDIAN_DIR = join(CORTEX_DIR, "obsidian");
 export const MEMORIES_DIR = join(OBSIDIAN_DIR, "memories");
@@ -65,6 +65,8 @@ function frontmatter(m: Memory, projectName: string): string {
     ["last_used", m.last_used ? isoDate(m.last_used) : null],
     ["source", m.source],
     ["source_session_id", m.source_session_id],
+    ["valid_to", m.valid_to ? isoDate(m.valid_to) : null],
+    ["superseded_by", m.superseded_by],
   ];
   const lines = ["---"];
   for (const [k, v] of fields) {
@@ -324,27 +326,10 @@ export async function exportVault(
   const args = projectIdFilter ? [projectIdFilter] : [];
   const result = await db.execute({ sql, args });
 
-  const memories: Memory[] = result.rows.map((r) => ({
-    id: r.id as string,
-    project_id: r.project_id as string,
-    tier: r.tier as Memory["tier"],
-    category: r.category as Memory["category"],
-    trust: r.trust as Memory["trust"],
-    content: r.content as string,
-    context: r.context as string | null,
-    source: r.source as string,
-    embedding: r.embedding as ArrayBuffer | null,
-    weight: r.weight as number,
-    used_count: r.used_count as number,
-    last_used: r.last_used as number | null,
-    created_at: r.created_at as number,
-    session_id: r.session_id as string | null,
-    flagged: r.flagged as number,
-    flag_reason: r.flag_reason as string | null,
-    source_session_id: (r.source_session_id as string | null) ?? null,
-    source_start_msg_idx: (r.source_start_msg_idx as number | null) ?? null,
-    source_end_msg_idx: (r.source_end_msg_idx as number | null) ?? null,
-  }));
+  const memories: Memory[] = result.rows.map(rowToMemory);
+  // Replaced memories keep their own file, but the compiled views list only
+  // what is current.
+  const current = memories.filter((m) => m.valid_to === null);
 
   // Load tags for everything in one query, group by memory_id
   const tagRows = await db.execute(
@@ -363,8 +348,10 @@ export async function exportVault(
 
   for (const m of memories) {
     const pName = projectName.get(m.project_id) ?? "unknown";
-    if (!byProject.has(pName)) byProject.set(pName, []);
-    byProject.get(pName)!.push(m);
+    if (m.valid_to === null) {
+      if (!byProject.has(pName)) byProject.set(pName, []);
+      byProject.get(pName)!.push(m);
+    }
 
     const fname = memoryFilename(m, pName);
     wantedFiles.add(fname);
@@ -392,7 +379,7 @@ export async function exportVault(
 
     // Group by category across projects
     const byCategory = new Map<string, Memory[]>();
-    for (const m of memories) {
+    for (const m of current) {
       if (!byCategory.has(m.category)) byCategory.set(m.category, []);
       byCategory.get(m.category)!.push(m);
     }
@@ -429,7 +416,7 @@ export async function exportVault(
     // _health.md
     writeFileSync(
       join(vaultDir, "_health.md"),
-      healthPage(memories, (id) => projectName.get(id) ?? "unknown")
+      healthPage(current, (id) => projectName.get(id) ?? "unknown")
     );
   }
 

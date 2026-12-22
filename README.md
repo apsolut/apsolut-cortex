@@ -1,5 +1,11 @@
 # apsolut-cortex
 
+> [!IMPORTANT]
+> **Set up a compression provider**, or cortex will capture observations but never
+> turn them into memories. Either [set `APSOLUT_CORTEX_ANTHROPIC_API_KEY`](#where-to-put-the-key),
+> ideally as a 1Password reference, or run [Ollama](docs/OLLAMA.md) locally.
+> Never commit a key.
+
 > **Persistent memory for Claude Code.** Corrections, decisions, and patterns that survive across sessions — so Claude stops repeating mistakes and forgetting what you decided last week.
 
 [![npm version](https://img.shields.io/npm/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
@@ -66,13 +72,13 @@ Restart Claude Code. Done.
 **Requirements**
 
 - **Node.js ≥ 20**
-- **A compression provider** — either `ANTHROPIC_API_KEY` or a local
+- **A compression provider** — either `APSOLUT_CORTEX_ANTHROPIC_API_KEY` or a local
   [Ollama](#compression-providers). This is a real requirement, not a
   nice-to-have: memories are *made* by summarizing captured observations, so
   without a provider you get capture and no memories. Nothing is lost
   meanwhile — the backlog compresses once a provider appears.
-  **Put the key in `~/.claude/settings.json` under `env`, not in your shell
-  profile** — hooks inherit Claude Code's environment, not `.zshrc`. See
+  **Keep the key in 1Password and start with `apsolut-cortex claude`, rather than
+  exporting it in your shell profile** — hooks inherit Claude Code's environment, not `.zshrc`. See
   [Where to put the key](#where-to-put-the-key).
 - **On Windows**, hooks run through Git Bash. Slim/MinGit installs need one extra
   setting — see [Troubleshooting](#troubleshooting) (or just run
@@ -126,6 +132,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 | **Session-start injection** | Last session summary + top relevant memories loaded at the start of every session; first session shows an onboarding guide. |
 | **Session-end compression** | Observations are consolidated into memories via Claude Haiku (Ollama fallback), and a reflector pass merges large sessions into denser meta-memories. |
 | **Hybrid retrieval** | BM25 + vector search, with a JSONL audit log of per-source ranks. `apsolut-cortex correct` flags the last retrieval as a miss and can store the fix in one gesture. |
+| **Replaced facts** | When a fact changes, the old version is retired: kept as history, no longer searched or injected. Claude marks it with `replaces` / `replaced_by`, and the compression model looks for more after each run. `apsolut-cortex reinstate` lists and undoes. |
 | **Range-linked memories** | `memory_recall(id)` returns the raw conversation slice a compressed memory was derived from. |
 | **Visibility layer** | `export` writes one markdown file per memory to an Obsidian-browseable vault, with compiled index / by-category / by-project / health views. Auto-exports on session end. |
 | **Curation CLI** | `promote` / `demote` trust tiers, `tag` / `untag`, `grep`, and guarded single or bulk `delete` (every bulk delete previews and refuses without `--yes`). |
@@ -181,6 +188,7 @@ Hooks fire across the Claude Code session lifecycle:
 **Session end**
 - Observations compressed into memories via Claude Haiku (Ollama fallback if no API key)
 - Final transcript slice persisted to `raw_messages` so `memory_recall` can return real history
+- Older memories that the new ones replace are retired
 - Reflector pass consolidates large sessions into denser meta-memories
 - Stale memories decay; low-value ones are pruned over time
 - Vault auto-exported to `~/.apsolut-cortex/obsidian/`
@@ -199,9 +207,9 @@ Tools Claude can call directly during a session:
 | Tool | When |
 |------|------|
 | `memory_search(query)` | `/apsolut-recall`, or when Claude is uncertain |
-| `memory_store(content, category, tier)` | After a decision or discovery |
+| `memory_store(content, category, tier, replaces?)` | After a decision or discovery |
 | `memory_rate(id, score)` | After using a retrieved memory (0–3) |
-| `memory_contradict(id, correction?)` | When a memory is wrong |
+| `memory_contradict(id, correction? \| replaced_by?)` | When a memory is wrong (deleted, with an optional correction) or outdated (`replaced_by` keeps it as history) |
 | `memory_status()` | Overview of what's stored |
 | `memory_recall(id, offset?)` | Need the exact wording / chronology a memory was derived from (capped at ~4k tokens; `offset` resumes) |
 
@@ -219,6 +227,7 @@ apsolut-cortex uninstall        # remove hooks and MCP config (DB kept)
 
 **Daily**
 ```bash
+apsolut-cortex claude           # start Claude Code with the compression key set
 apsolut-cortex status           # show what's stored
 apsolut-cortex grep <pattern>   # substring search across this project's memories
 apsolut-cortex export           # write the Obsidian vault now (runs on session end too)
@@ -230,6 +239,7 @@ apsolut-cortex correct --with "the correct answer"   # …and store the fix as a
 ```bash
 apsolut-cortex promote <id>             # walk trust tier up: observed → … → canonical
 apsolut-cortex demote <id>              # walk it back down
+apsolut-cortex reinstate [id]           # list replaced memories, or bring one back
 apsolut-cortex tag <id> <tag>           # apply a free-form label
 apsolut-cortex untag <id> <tag>
 apsolut-cortex delete --id <id>
@@ -271,7 +281,7 @@ so with no provider you get capture without memories.
 
 Pick either. Neither is a degraded mode:
 
-**Option 1 — Anthropic API.** Set `ANTHROPIC_API_KEY` where the hooks can see it
+**Option 1 — Anthropic API.** Set `APSOLUT_CORTEX_ANTHROPIC_API_KEY` where the hooks can see it
 ([below](#where-to-put-the-key)). One Haiku call per compression window, so the
 cost tracks how much you actually talk rather than how long cortex is installed
 — metered, but small.
@@ -293,15 +303,40 @@ Claude Code, so they inherit *its* environment, not your interactive shell's. A
 key that works perfectly in your terminal can be invisible to the hook that
 needs it, and the only symptom is memories never appearing.
 
-Put it in Claude Code's own settings instead — `~/.claude/settings.json`:
+**Recommended: 1Password.** Keep a reference, so the key itself is never in a
+file. Put this in `~/.apsolut-cortex/.env.local` (or `.env.local` in a cortex
+checkout):
+
+```
+APSOLUT_CORTEX_ANTHROPIC_API_KEY="op://<vault>/<item>/<field>"
+```
+
+and start Claude Code through cortex, from any project:
+
+```bash
+apsolut-cortex claude              # extra arguments go to Claude Code, e.g. --resume
+```
+
+It reads that one variable, resolves it with the 1Password CLI, and sets it for
+that Claude Code process only. Needs `op` installed and signed in.
+
+**Without 1Password**, set it in `~/.claude/settings.json`:
 
 ```json
 {
   "env": {
-    "ANTHROPIC_API_KEY": "sk-ant-..."
+    "APSOLUT_CORTEX_ANTHROPIC_API_KEY": "sk-ant-..."
   }
 }
 ```
+
+> [!WARNING]
+> This stores the key as plain text. Never commit that file, for example through
+> a dotfiles repo, and never put the key in a project's `.claude/settings.json`.
+
+**Prefer `APSOLUT_CORTEX_ANTHROPIC_API_KEY` over `ANTHROPIC_API_KEY`.** Both work
+for cortex, but Claude Code reads the second one too: once you approve it, your
+sessions are billed to that key instead of your subscription.
 
 Then `apsolut-cortex doctor` will confirm the hooks can see it. (Ollama needs
 nothing here: it is reached over HTTP, not through the environment.)
@@ -335,7 +370,7 @@ people never set one. The five most commonly tweaked:
 
 | Env var | Default | What it does |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | _(unset)_ | Primary compression provider (Haiku). Without it, falls back to Ollama; without either, no memories are formed. Set it in `~/.claude/settings.json` → `env`, not your shell profile. |
+| `APSOLUT_CORTEX_ANTHROPIC_API_KEY` | _(unset)_ | Primary compression provider (Haiku). `ANTHROPIC_API_KEY` also works, but Claude Code may bill your sessions to it. Without it, falls back to Ollama; without either, no memories are formed. See [Where to put the key](#where-to-put-the-key). |
 | `APSOLUT_CORTEX_UNPROCESSED_BATCH` | `50` | Stale observations carried into compression per session end. Raise to drain a backlog faster. |
 | `APSOLUT_CORTEX_OBSERVE_THRESHOLD` | `30000` | Conversation tokens that fire mid-session compression. |
 | `APSOLUT_CORTEX_DECAY_DAYS` | `7` | Days unused before a memory's weight starts decaying, and the length of one decay window (decay applies at most once per window, per memory). |
@@ -450,9 +485,13 @@ ship but are still being hardened. In brief:
   stuck buffer files under `~/.apsolut-cortex/buffer/`, `migrate` clears the lock
   on next start; if compression itself fails, the session-end fallback still
   captures everything.
-- **Eval signal — sparse.** The harness ships with 5 seed entries; the "is hybrid
-  retrieval worth it?" question won't have a defensible answer until that grows to
-  20+ paraphrased queries. The hybrid stack is the default until then.
+- **Search always answers.** There is no confidence cutoff yet, so `memory_search`
+  returns its closest matches even when nothing relevant is stored.
+- **Automatic replacement — new.** Tested with a scripted model, not yet measured
+  with a real one. It never retires `proven` or `canonical` memories.
+- **Eval signal — small.** 35 hand-written queries and 24 dedup pairs. Hybrid search
+  finds the answer in the top 5 for 93% of answerable queries, plain word matching
+  for 73%. Enough to catch breakage, not to tune parameters.
 - **Provider routing & simplification — deferred.** Compression is currently
   hardcoded to Anthropic Haiku → Ollama fallback, and the 4-tier trust ladder
   hasn't been collapsed yet.

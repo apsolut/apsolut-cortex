@@ -25,11 +25,12 @@ import {
   insertMemory,
   updateWeight,
   deleteMemory,
-  searchBM25,
-  searchVector,
-  mergeRRF,
-  applyMMR,
   findDuplicate,
+  findRelated,
+  isCurrentMemory,
+  correctMemory,
+  MAX_RELATED,
+  supersedeMemory,
   bumpWeight,
   getMemoryWithRange,
   type MemoryTier,
@@ -46,6 +47,7 @@ import {
   CORTEX_MANUAL_WEIGHT,
   CORTEX_RECALL_TOKEN_BUDGET,
 } from "../config.js";
+import { hybridSearch } from "../retrieval.js";
 import { logRetrieval, type RetrievalCandidate } from "../logs.js";
 import { checkProjectBinding } from "../registry.js";
 
@@ -124,53 +126,6 @@ function requireProject(): { id: string; name: string } {
   return project;
 }
 
-interface HybridResult {
-  results: Memory[];
-  /** Per-memory rank in each retrieval source, for audit logging. */
-  ranks: Map<string, { bm25_rank: number | null; vector_rank: number | null }>;
-}
-
-async function hybridSearch(
-  projectId: string,
-  query: string,
-  limit: number
-): Promise<HybridResult> {
-  const fetchCount = limit * CORTEX_SEARCH_MULTIPLIER;
-  const bm25 = await searchBM25(db, projectId, query, fetchCount);
-
-  let vectorResults: Array<Memory & { similarity: number }> = [];
-  let queryEmb: Float32Array | null = null;
-  try {
-    queryEmb = await embed(query);
-    vectorResults = await searchVector(db, projectId, queryEmb, fetchCount);
-  } catch (e) {
-    console.error(`[apsolut-cortex] search embedding failed, falling back to BM25: ${e}`);
-  }
-
-  // Track per-source ranks for audit logging (1-indexed; null = absent).
-  const ranks = new Map<string, { bm25_rank: number | null; vector_rank: number | null }>();
-  bm25.forEach((m, i) => {
-    ranks.set(m.id, { bm25_rank: i + 1, vector_rank: null });
-  });
-  vectorResults.forEach((m, i) => {
-    const cur = ranks.get(m.id) ?? { bm25_rank: null, vector_rank: null };
-    cur.vector_rank = i + 1;
-    ranks.set(m.id, cur);
-  });
-
-  const allItems = new Map<string, Memory>();
-  bm25.forEach((m) => allItems.set(m.id, m));
-  vectorResults.forEach((m) => allItems.set(m.id, m));
-
-  // `merged` carries the fused RRF score, which is what MMR ranks on.
-  // Attaching `similarity: … ?? 0` and letting MMR use *that* as relevance is
-  // what made a BM25-only exact match score zero and lose to weaker semantic
-  // hits — the fusion was computed and then ignored.
-  const merged = mergeRRF(bm25, vectorResults, fetchCount, allItems);
-
-  return { results: applyMMR(merged, queryEmb, limit), ranks };
-}
-
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
@@ -235,6 +190,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
             type: "string",
             description: "Optional: what was happening when you stored this",
           },
+          replaces: {
+            type: "string",
+            description:
+              "Optional: ID of an existing memory this one makes outdated. The old one is kept as history but no longer returned.",
+          },
         },
         required: ["content", "category"],
       },
@@ -264,9 +224,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: "memory_contradict",
       description:
-        "Mark a memory as wrong and optionally replace it with the correct information. Deletes the memory permanently; only memories of the current project can be affected.",
+        "Mark a memory as wrong or outdated. If it was true but has changed, pass `replaced_by`: the old memory is kept as history but no longer returned. If it was never true, it is deleted permanently, and `correction` stores the right information in its place. Only memories of the current project can be affected.",
       annotations: {
-        title: "Delete a wrong memory",
+        title: "Replace or delete a wrong memory",
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: true,
@@ -279,6 +239,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           correction: {
             type: "string",
             description: "Optional: what the correct information actually is",
+          },
+          replaced_by: {
+            type: "string",
+            description: "Optional: ID of an already stored memory that replaces this one",
           },
         },
         required: ["id"],
@@ -339,6 +303,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 
         const t0 = Date.now();
         const { results: rawResults, ranks } = await hybridSearch(
+          db,
           p.id,
           query,
           limit * CORTEX_SEARCH_MULTIPLIER
@@ -453,18 +418,32 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
           console.error(`[apsolut-cortex] embedding failed for store: ${e}`);
         }
 
+        const replaces = args?.replaces ? String(args.replaces) : null;
+        if (replaces && !(await isCurrentMemory(db, replaces, p.id))) {
+          return textResult(
+            `${TAG} Error: no current memory ${replaces} in project ${p.name} — nothing stored. Check the ID with memory_search, or store without \`replaces\`.`,
+            true
+          );
+        }
+
         // Dedup: if a very similar memory exists, bump its weight instead
         if (embeddingRaw) {
-          const dup = await findDuplicate(db, p.id, embeddingRaw);
+          const dup = await findDuplicate(db, p.id, embeddingRaw, content);
           if (dup) {
             await bumpWeight(db, dup.id);
+            const retired = replaces && (await supersedeMemory(db, replaces, dup.id, p.id));
             return textResult(
-              `${TAG} Similar memory already exists (${dup.id}). Boosted its weight instead of duplicating.`
+              `${TAG} Similar memory already exists (${dup.id}). Boosted its weight instead of duplicating.${retired ? ` It now replaces ${replaces}.` : ""}`
             );
           }
         }
 
         const weight = category === "correction" ? CORTEX_CORRECTION_WEIGHT : CORTEX_MANUAL_WEIGHT;
+
+        // Looked up before the insert, so the new memory is not its own neighbour.
+        const related = embeddingRaw && !replaces
+          ? (await findRelated(db, p.id, embeddingRaw)).slice(0, MAX_RELATED)
+          : [];
 
         const id = await insertMemory(db, {
           project_id: p.id,
@@ -479,7 +458,19 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
           session_id: null,
         });
 
-        return textResult(`${TAG} Stored memory ${id}\n${tier}/${category}: ${content}`);
+        if (replaces) await supersedeMemory(db, replaces, id, p.id);
+
+        const lines = [`${TAG} Stored memory ${id}`, `${tier}/${category}: ${content}`];
+        if (replaces) lines.push(`Replaces ${replaces}, which is no longer returned.`);
+        if (related.length > 0) {
+          lines.push(
+            "",
+            `Related memories. If the new one makes any of these untrue, call memory_contradict(id, replaced_by: "${id}"):`,
+            DATA_FRAME_PREAMBLE,
+            ...related.map((r) => `- ${r.id}: ${fenceContent(r.content)}`)
+          );
+        }
+        return textResult(lines.join("\n"));
       }
 
       case "memory_rate": {
@@ -512,21 +503,34 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       case "memory_contradict": {
         const p = requireProject();
         const id = String(args?.id ?? "");
-        const correction = args?.correction ? String(args.correction) : null;
+        const correction = args?.correction ? stripPrivate(String(args.correction)) : null;
+        const replacement = args?.replaced_by ? String(args.replaced_by) : null;
 
         if (!id) return textResult(`${TAG} Error: id is required`, true);
+        if (correction && replacement) {
+          return textResult(`${TAG} Error: pass correction or replaced_by, not both`, true);
+        }
+        // A correction that was entirely private must not turn into a delete.
+        if (args?.correction && !correction) {
+          return textResult(`${TAG} Error: correction is empty or entirely private — nothing changed`, true);
+        }
 
-        // Scoped delete. Unscoped, any id leaked through the exported vault or
-        // a log could delete another project's memory from this session.
-        const deleted = await deleteMemory(db, id, p.id);
-        if (!deleted) {
+        if (!correction && !replacement) {
+          // Scoped delete. Unscoped, any id leaked through the exported vault or
+          // a log could delete another project's memory from this session.
+          const deleted = await deleteMemory(db, id, p.id);
+          return deleted
+            ? textResult(`${TAG} Deleted wrong memory ${id}.`)
+            : textResult(`${TAG} No memory ${id} in project ${p.name} — nothing deleted.`, true);
+        }
+
+        if (!(await isCurrentMemory(db, id, p.id))) {
           return textResult(
-            `${TAG} No memory ${id} in project ${p.name} — nothing deleted.`,
+            `${TAG} No current memory ${id} in project ${p.name} — nothing replaced.`,
             true
           );
         }
 
-        let newId: string | null = null;
         if (correction) {
           let embedding: Float32Array | null = null;
           try {
@@ -535,7 +539,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
             console.error(`[apsolut-cortex] embedding failed for correction: ${e}`);
           }
 
-          newId = await insertMemory(db, {
+          const newId = await insertMemory(db, {
             project_id: p.id,
             tier: "episodic",
             category: "correction",
@@ -547,13 +551,14 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
             weight: CORTEX_CORRECTION_WEIGHT,
             session_id: null,
           });
+          await correctMemory(db, id, newId, p.id);
+          return textResult(`${TAG} Deleted wrong memory ${id}. Stored correction as ${newId}.`);
         }
 
-        return textResult(
-          correction
-            ? `${TAG} Deleted wrong memory ${id}. Stored correction as ${newId}.`
-            : `${TAG} Deleted wrong memory ${id}.`
-        );
+        const replaced = await supersedeMemory(db, id, replacement!, p.id);
+        return replaced
+          ? textResult(`${TAG} Memory ${id} is replaced by ${replacement} and no longer returned.`)
+          : textResult(`${TAG} ${replacement} is not another current memory in project ${p.name} — nothing replaced.`, true);
       }
 
       case "memory_recall": {
@@ -632,7 +637,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
                        ROUND(AVG(weight), 2) as avg_weight,
                        SUM(used_count) as total_uses
                 FROM memories
-                WHERE project_id = ?
+                WHERE project_id = ? AND valid_to IS NULL
                 GROUP BY tier, category, trust
                 ORDER BY tier, category, trust`,
           args: [p.id],

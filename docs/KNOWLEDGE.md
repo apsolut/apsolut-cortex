@@ -4,7 +4,7 @@ Survey of methodologies from the memory-systems literature, mapped against what
 cortex already implements. This is a research backlog, not a commitment: when an
 item ships, write an ADR in `docs/decisions/` and remove it from here.
 
-Last reviewed: 2026-07-27.
+Last reviewed: 2026-12-22.
 
 ## Already implemented (don't re-invent)
 
@@ -16,9 +16,10 @@ Last reviewed: 2026-07-27.
 | Time decay, trust-scaled | `CORTEX_DECAY_DAYS`, `CORTEX_DECAY_OBSERVED/VALIDATED`, `CORTEX_PRUNE_WEIGHT` |
 | Trust ladder (observed → validated → proven → canonical) | `src/curation.ts` |
 | Per-session reflection / two-tier compression | `src/reflector.ts` (M6) |
-| Near-duplicate merge at insert | `src/db.ts` — `findDuplicate` → `bumpWeight` |
+| Near-duplicate merge at insert, keeping changed facts | `src/db.ts` — `findDuplicate` → `bumpWeight`; `src/dedup.ts` |
 | Retrieval logging with per-candidate ranks | `~/.apsolut-cortex/logs/retrievals.jsonl`, `src/logs.ts` |
 | Eval harness with grep baseline | `evals/` — `golden.jsonl`, `baseline.json`, `runner.ts` |
+| Supersession of replaced facts | `valid_to` / `superseded_by`, `src/reconcile.ts`, [ADR 005](decisions/005-supersession.md) |
 | Manual contradiction/rating tools | MCP `memory_contradict`, `memory_rate` |
 
 ## Candidate methodologies
@@ -44,12 +45,7 @@ before/after delta on `evals/golden.jsonl`.
 
 ### B. Memory lifecycle
 
-4. **Bi-temporal supersession** (Zep/Graphiti model). The insert-time
-   near-neighbor check currently only handles the duplicate branch. Route the
-   other branch: high semantic similarity + contradictory content =
-   supersession candidate → set `valid_to` on the old memory and link it.
-   "We use X" and "we moved to Y" stop competing at recall; history stays
-   queryable but only the current fact injects.
+4. *Shipped: supersession, see ADR 005.*
 5. **Cross-session consolidation ("sleep phase")** (MemGPT/Letta archival
    compaction). The reflector is per-session; the same fact learned across five
    sessions becomes five overlapping memories that pairwise dedup misses. A
@@ -83,7 +79,10 @@ about outcomes.
 
 ### D. Evaluation
 
-9. **LongMemEval-style category coverage + abstention.** Extend `golden.jsonl`
+9. **LongMemEval-style category coverage + abstention.** *Landed: the golden set
+   now has update, replaced and no-answer kinds. Hybrid search fails every
+   no-answer query — the baseline for a confidence cutoff. The no-injection baseline
+   is still to build.* Original note: extend `golden.jsonl`
    beyond retrieval hits: temporal reasoning ("what do we use *now*"), knowledge
    updates (supersession correctness), and abstention cases where the correct
    answer is *inject nothing* — the only way to tune the confidence threshold
