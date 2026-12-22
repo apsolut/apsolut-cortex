@@ -1181,7 +1181,7 @@ async function getEmbedder() {
   const { pipeline, env } = await import("@huggingface/transformers");
   env.cacheDir = MODELS_DIR;
   env.allowRemoteModels = true;
-  _embedder = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
+  _embedder = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { dtype: "fp32" });
   return _embedder;
 }
 async function embed(text) {

@@ -899,7 +899,7 @@ async function getEmbedder() {
   const { pipeline, env } = await import("@huggingface/transformers");
   env.cacheDir = MODELS_DIR;
   env.allowRemoteModels = true;
-  _embedder = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
+  _embedder = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { dtype: "fp32" });
   return _embedder;
 }
 async function embed(text) {
@@ -1194,7 +1194,7 @@ async function getEmbedder2() {
   const { pipeline, env } = await import("@huggingface/transformers");
   env.cacheDir = MODELS_DIR;
   env.allowRemoteModels = true;
-  _embedder2 = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
+  _embedder2 = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { dtype: "fp32" });
   return _embedder2;
 }
 async function embed2(text) {
