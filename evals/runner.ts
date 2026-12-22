@@ -141,7 +141,7 @@ function prefersCurrent(results: Memory[], entry: GoldenEntry): boolean {
 
 function passes(results: Memory[], entry: GoldenEntry): boolean {
   if (entry.kind === "no-answer") return results.length === 0;
-  if (entry.kind === "update") return prefersCurrent(results, entry);
+  if (entry.kind === "update" || entry.kind === "replaced") return prefersCurrent(results, entry);
   return scoreResults(results, entry).hit;
 }
 
@@ -162,12 +162,18 @@ async function runPairs(): Promise<PairsResult> {
 }
 
 export async function runEvals(): Promise<EvalResult> {
-  const { db, projectId, idByKey } = await seedFixtureDb();
+  const { db, projectId, idByKey, recordReplacements } = await seedFixtureDb();
   const golden = loadGolden(idByKey);
   const perQuery: PerQueryResult[] = [];
 
+  // Update queries run twice: as stored, and once the replacement is recorded.
+  const recorded = golden
+    .filter((e) => e.kind === "update")
+    .map((e) => ({ ...e, id: `${e.id}r`, kind: "replaced" }));
+
   try {
-    for (const entry of golden) {
+    for (const entry of [...golden, ...recorded]) {
+      if (entry === recorded[0]) await recordReplacements();
       const hybridResults = await productionSearch(db, projectId, entry.query);
       const grepResults = await searchGrep(db, projectId, entry.query, TOP_K);
       perQuery.push({
@@ -191,7 +197,7 @@ export async function runEvals(): Promise<EvalResult> {
   }
 
   // Hit rate and MRR only mean something where a right answer exists.
-  const answerable = perQuery.filter((r) => r.kind !== "no-answer");
+  const answerable = perQuery.filter((r) => r.kind !== "no-answer" && r.kind !== "replaced");
   const total = answerable.length;
   const stats = (key: "hybrid" | "grep") => {
     const hits = answerable.filter((r) => r[key].hit).length;

@@ -207,7 +207,7 @@ Tools Claude can call directly during a session:
 | `memory_search(query)` | `/apsolut-recall`, or when Claude is uncertain |
 | `memory_store(content, category, tier)` | After a decision or discovery |
 | `memory_rate(id, score)` | After using a retrieved memory (0–3) |
-| `memory_contradict(id, correction?)` | When a memory is wrong |
+| `memory_contradict(id, correction? \| replaced_by?)` | When a memory is wrong or outdated. Keeps the old one as history if you give a replacement, deletes it otherwise |
 | `memory_status()` | Overview of what's stored |
 | `memory_recall(id, offset?)` | Need the exact wording / chronology a memory was derived from (capped at ~4k tokens; `offset` resumes) |
 
@@ -236,6 +236,7 @@ apsolut-cortex correct --with "the correct answer"   # …and store the fix as a
 ```bash
 apsolut-cortex promote <id>             # walk trust tier up: observed → … → canonical
 apsolut-cortex demote <id>              # walk it back down
+apsolut-cortex reinstate <id>           # bring back a memory that was replaced
 apsolut-cortex tag <id> <tag>           # apply a free-form label
 apsolut-cortex untag <id> <tag>
 apsolut-cortex delete --id <id>

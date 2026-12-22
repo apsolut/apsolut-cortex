@@ -68,6 +68,7 @@ Individual memory hygiene from the terminal — no need to touch sqlite3:
 apsolut-cortex grep <pattern>           # substring search across this project
 apsolut-cortex promote <id>             # walk trust tier: observed → validated → proven → canonical
 apsolut-cortex demote <id>              # walk it back down
+apsolut-cortex reinstate <id>           # bring back a memory that was replaced
 apsolut-cortex tag <id> <tag>           # free-form labels (lowercased, deduped)
 apsolut-cortex untag <id> <tag>
 apsolut-cortex correct                  # flag the most recent retrieval as a miss

@@ -40,6 +40,13 @@ export const CORTEX_OLLAMA_MODEL = envStr(
 /** Cosine similarity threshold for dedup (0-1). Higher = stricter matching. */
 export const CORTEX_DUPLICATE_THRESHOLD = envNum("APSOLUT_CORTEX_DUPLICATE_THRESHOLD", 0.92);
 
+/**
+ * Similarity at which an older memory is considered for replacement by a new
+ * one. Low on purpose: it only picks what gets judged, and real replacements
+ * ("jest" / "we switched to vitest") score as low as 0.4.
+ */
+export const CORTEX_RELATED_THRESHOLD = envNum("APSOLUT_CORTEX_RELATED_THRESHOLD", 0.35);
+
 // ── Memory Decay ────────────────────────────────────────────────────────────
 
 /** Days before unused memories start decaying. */

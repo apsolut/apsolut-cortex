@@ -6,6 +6,7 @@ Authoritative source: [`src/config.ts`](../src/config.ts). Grouped by concern:
 
 **Duplicate detection**
 - `APSOLUT_CORTEX_DUPLICATE_THRESHOLD` — `0.92` — cosine similarity floor for dedup at insert time. Similarity only nominates a candidate: the new text is merged only if it adds nothing — no new word, number, negation or opposite. Otherwise both are kept.
+- `APSOLUT_CORTEX_RELATED_THRESHOLD` — `0.35` — similarity at which an older memory is considered for replacement by a new one.
 
 **Decay & pruning**
 - `APSOLUT_CORTEX_DECAY_DAYS` — `7` — days unused before decay starts, and the length of one decay window. A memory is decayed at most once per window (tracked per row in `memories.last_decay_at`), so decay rate does not depend on how many sessions you run.

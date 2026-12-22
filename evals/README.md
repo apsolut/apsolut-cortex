@@ -16,12 +16,13 @@ Two retrieval functions run side by side:
 
 If hybrid does not beat grep by **≥5 percentage points on hit rate**, we have license to simplify the retrieval stack in M8.
 
-Results are also broken down by `kind`. Two kinds need more than a hit:
+Results are also broken down by `kind`. Some kinds need more than a hit:
 
 - `update` passes only if the current fact ranks above the one it replaced (shown as `#2!` when found but outranked).
+- `replaced` is the same `update` queries again, after the replacement has been recorded. Generated, not listed in `golden.jsonl`.
 - `no-answer` passes only if nothing is returned.
 
-Hybrid currently fails every `update` and `no-answer` query: there is no supersession and no confidence cutoff yet. Those are known gaps, not broken tests.
+Hybrid fails every `update` query, which is what an unrecorded replacement costs, and every `no-answer` query, because there is no confidence cutoff yet. Those are known gaps, not broken tests. Whether a model correctly spots a replacement is not measured here; that needs a provider.
 
 `pairs.jsonl` scores insert-time dedup on real embeddings: facts lost to a wrong merge, and restatements kept as separate rows. It compares similarity alone with the current rule.
 

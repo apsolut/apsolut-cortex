@@ -54,7 +54,9 @@ export function isCortexEntry(e: unknown): boolean {
  * `async: true` (Claude Code ≥ 2.1.196) keeps capture-only hooks off the
  * critical path; older versions ignore the field and run them synchronously as
  * before. SessionStart and UserPromptSubmit stay sync — they return context
- * output. PreCompact uses asyncRewake so a failed emergency capture wakes
+ * output. SessionEnd needs an explicit timeout: Claude Code's default for that
+ * event is 1.5 s, which cancels compression mid-call; 60 s is its maximum.
+ * PreCompact uses asyncRewake so a failed emergency capture wakes
  * Claude instead of dying silently.
  */
 export function buildHookEntries(hookCmd: string): Record<string, HookEntry[]> {
@@ -67,7 +69,7 @@ export function buildHookEntries(hookCmd: string): Record<string, HookEntry[]> {
     PostToolUse:        cmd("post-tool-use", { async: true }),
     PostToolUseFailure: cmd("post-tool-use", { async: true }),
     Stop:               cmd("stop", { async: true }),
-    SessionEnd:         cmd("session-end"),
+    SessionEnd:         cmd("session-end", { timeout: 60 }),
     PreCompact:         cmd("pre-compact", { timeout: 60, asyncRewake: true }),
   };
 }

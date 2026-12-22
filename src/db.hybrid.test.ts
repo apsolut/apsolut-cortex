@@ -46,7 +46,7 @@ function fakeMemory(id: string): Memory {
     content: id, context: null, source: "test", embedding: null, weight: 1,
     used_count: 0, last_used: null, created_at: Date.now(), session_id: null,
     flagged: 0, flag_reason: null,
-    source_session_id: null, source_start_msg_idx: null, source_end_msg_idx: null,
+    source_session_id: null, source_start_msg_idx: null, source_end_msg_idx: null, valid_to: null, superseded_by: null,
   };
 }
 

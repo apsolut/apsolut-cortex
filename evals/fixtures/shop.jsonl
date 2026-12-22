@@ -1,11 +1,11 @@
 {"key":"pay-old","age_days":120,"tier":"semantic","category":"fact","content":"Card payments go through Braintree."}
-{"key":"pay-new","age_days":10,"tier":"strategic","category":"decision","content":"Card payments go through Adyen since the checkout rewrite."}
+{"key":"pay-new","replaces":"pay-old","age_days":10,"tier":"strategic","category":"decision","content":"Card payments go through Adyen since the checkout rewrite."}
 {"key":"db-old","age_days":200,"tier":"semantic","category":"fact","content":"The orders service stores its data in MySQL."}
-{"key":"db-new","age_days":15,"tier":"strategic","category":"decision","content":"The orders service moved to Postgres and MySQL was shut down."}
+{"key":"db-new","replaces":"db-old","age_days":15,"tier":"strategic","category":"decision","content":"The orders service moved to Postgres and MySQL was shut down."}
 {"key":"branch-old","age_days":150,"tier":"procedural","category":"pattern","content":"Release branches are cut from develop."}
-{"key":"branch-new","age_days":5,"tier":"procedural","category":"correction","content":"Release branches are cut from main; the develop branch was deleted."}
+{"key":"branch-new","replaces":"branch-old","age_days":5,"tier":"procedural","category":"correction","content":"Release branches are cut from main; the develop branch was deleted."}
 {"key":"ttl-old","age_days":90,"tier":"semantic","category":"fact","content":"Login sessions last 7 days."}
-{"key":"ttl-new","age_days":8,"tier":"semantic","category":"correction","content":"Login sessions last 12 hours after the security review."}
+{"key":"ttl-new","replaces":"ttl-old","age_days":8,"tier":"semantic","category":"correction","content":"Login sessions last 12 hours after the security review."}
 {"key":"money","age_days":60,"tier":"strategic","category":"decision","content":"Prices are integers in minor units, never floating point.","context":"Rounding drift broke invoice totals twice."}
 {"key":"rounding","age_days":50,"tier":"semantic","category":"fact","content":"Tax is rounded per line item, then summed."}
 {"key":"currency","age_days":45,"tier":"semantic","category":"fact","content":"Exchange rates refresh every morning from the central bank feed."}

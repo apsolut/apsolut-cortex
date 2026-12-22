@@ -238,6 +238,33 @@ describe("MCP tool surface", () => {
     db.close();
   }, 30_000);
 
+  test("memory_contradict with replaced_by retires the old memory and keeps it", async () => {
+    const db = createClient({ url: `file:${DB_IN_HOME()}` });
+    const add = (content: string) => insertMemory(db, {
+      project_id: "proj-own", tier: "semantic", category: "fact", trust: "observed",
+      content, context: null, source: "test", embedding: null, weight: 1, session_id: null,
+    });
+    const oldId = await add("payments use Braintree");
+    const newId = await add("payments use Adyen");
+
+    const [, crossed] = await rpc([call(1, "memory_contradict", { id: oldId, replaced_by: foreignId })]);
+    expect(crossed.result?.isError).toBe(true);
+
+    const [, replaced] = await rpc([call(1, "memory_contradict", { id: oldId, replaced_by: newId })]);
+    expect(replaced.result?.isError).toBeUndefined();
+    const row = await db.execute({ sql: "SELECT superseded_by, valid_to FROM memories WHERE id = ?", args: [oldId] });
+    expect(row.rows[0].superseded_by).toBe(newId);
+    expect(row.rows[0].valid_to).not.toBeNull();
+    db.close();
+  }, 30_000);
+
+  test("a fully private correction changes nothing", async () => {
+    const [, r] = await rpc([call(1, "memory_contradict", { id: ownId, correction: "<private>key</private>" })]);
+    expect(r.result?.isError).toBe(true);
+    const [, status] = await rpc([call(1, "memory_recall", { id: ownId })]);
+    expect(status.result?.isError).toBeUndefined();
+  }, 30_000);
+
   test("an unknown tool is an error, not a success-shaped message", async () => {
     const [, unknown] = await rpc([call(1, "memory_teleport")]);
     expect(unknown.result?.isError).toBe(true);

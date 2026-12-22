@@ -40,6 +40,7 @@ import {
   listMemoriesMissingEmbedding,
   setMemoryEmbedding,
   countUnprocessedObservations,
+  restoreMemory,
 } from "./db.js";
 import { runMigrations } from "./migrations/runner.js";
 import { getLastRetrieval, logCorrection } from "./logs.js";
@@ -103,6 +104,7 @@ switch (cmd) {
   case "export":             await exportCmd(); break;
   case "promote":            await promoteCmd(process.argv[3]); break;
   case "demote":             await demoteCmd(process.argv[3]); break;
+  case "reinstate":          await reinstateCmd(process.argv[3]); break;
   case "tag":                await tagCmd(process.argv[3], process.argv[4]); break;
   case "untag":              await untagCmd(process.argv[3], process.argv[4]); break;
   case "grep":               await grepCmd(process.argv.slice(3)); break;
@@ -138,6 +140,7 @@ switch (cmd) {
   │    export      Export memories to Obsidian vault │
   │    promote     Promote a memory trust tier       │
   │    demote      Demote a memory trust tier        │
+  │    reinstate   Bring back a replaced memory      │
   │    tag/untag   Add/remove a tag                  │
   │    grep        Substring search across memories  │
   │    delete      Single or bulk delete (--id, etc) │
@@ -563,7 +566,7 @@ async function status() {
   const db = await getDb();
 
   const totalResult = await db.execute({
-    sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ?",
+    sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL",
     args: [project.id],
   });
   const total = totalResult.rows[0]?.n as number ?? 0;
@@ -575,7 +578,7 @@ async function status() {
   const sessions = sessionsResult.rows[0]?.n as number ?? 0;
 
   const byTrustResult = await db.execute({
-    sql: "SELECT trust, COUNT(*) as n FROM memories WHERE project_id = ? GROUP BY trust",
+    sql: "SELECT trust, COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL GROUP BY trust",
     args: [project.id],
   });
   const byTrust = byTrustResult.rows as unknown as Array<{ trust: string; n: number }>;
@@ -727,6 +730,13 @@ async function demoteCmd(id: string | undefined) {
   if (!result) { console.log(`[apsolut-cortex] No memory found with id "${id}".`); process.exitCode = 1; return; }
   if (!result.changed) console.log(`[apsolut-cortex] Memory ${id} already at bottom trust tier (${result.previous}).`);
   else console.log(`[apsolut-cortex] ✓ Demoted ${id}: ${result.previous} → ${result.next}`);
+}
+
+async function reinstateCmd(id: string | undefined) {
+  if (!id) { console.log("[apsolut-cortex] usage: apsolut-cortex reinstate <memory-id>"); return; }
+  const db = await getDb();
+  if (await restoreMemory(db, id)) console.log(`[apsolut-cortex] ✓ Reinstated ${id}. It is returned by search again.`);
+  else { console.log(`[apsolut-cortex] No replaced memory found with id "${id}".`); process.exitCode = 1; }
 }
 
 async function tagCmd(id: string | undefined, tag: string | undefined) {

@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.16.0] – 2026-12-22
+
+> **Re-run `apsolut-cortex init` in each project** to register the new SessionEnd timeout.
+
+### Added
+- **Replaced facts are retired instead of competing with their replacement.** They leave search, injection, dedup and the vault's compiled pages, and stay in the database. See ADR 005.
+  - `memory_store` accepts `replaces`, and lists related memories after a store.
+  - `memory_contradict` accepts `replaced_by`.
+  - After compression, the model is asked which older memories the new ones replace. It cannot retire `proven` or `canonical` memories.
+  - `apsolut-cortex reinstate <id>` undoes a replacement.
+- `APSOLUT_CORTEX_RELATED_THRESHOLD` (default 0.35).
+
+### Changed
+- `memory_contradict` with a `correction` keeps the old memory as history. It used to delete it.
+
+### Fixed
+- **Session-end compression was cancelled after 1.5 seconds.** That is Claude Code's default timeout for `SessionEnd`, and cortex registered none, so any model call slower than that was killed and the observations rolled over to the next session. The hook now asks for 60 s. Plugin installs must also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
+- `memory_contradict` stored `<private>` text from a correction.
+
 ## [0.15.1] – 2026-12-22
 
 ### Fixed

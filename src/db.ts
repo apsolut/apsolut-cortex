@@ -2,6 +2,7 @@ import type { Client, Row, InStatement, ResultSet } from "@libsql/client";
 import { existsSync, mkdirSync } from "fs";
 import {
   CORTEX_DUPLICATE_THRESHOLD,
+  CORTEX_RELATED_THRESHOLD,
   CORTEX_BUMP_BOOST,
   CORTEX_WEIGHT_CAP,
   CORTEX_RRF_K,
@@ -91,7 +92,7 @@ function vecToSql(arr: Float32Array): string {
   return JSON.stringify(Array.from(arr));
 }
 
-function rowToMemory(r: Row): Memory {
+export function rowToMemory(r: Row): Memory {
   return {
     id: r.id as string,
     project_id: r.project_id as string,
@@ -114,6 +115,8 @@ function rowToMemory(r: Row): Memory {
     source_session_id: (r.source_session_id as string | null) ?? null,
     source_start_msg_idx: (r.source_start_msg_idx as number | null) ?? null,
     source_end_msg_idx: (r.source_end_msg_idx as number | null) ?? null,
+    valid_to: (r.valid_to as number | null) ?? null,
+    superseded_by: (r.superseded_by as string | null) ?? null,
   };
 }
 
@@ -158,6 +161,9 @@ export interface Memory {
   source_session_id: string | null;
   source_start_msg_idx: number | null;
   source_end_msg_idx: number | null;
+  /** When this stopped being true. NULL = current. */
+  valid_to: number | null;
+  superseded_by: string | null;
 }
 
 export interface RawMessage {
@@ -371,7 +377,7 @@ export async function findDuplicate(
   const result = await db.execute({
     sql: `SELECT id, weight, content, vector_distance_cos(embedding, vector(?)) as distance
           FROM memories
-          WHERE project_id = ? AND embedding IS NOT NULL
+          WHERE project_id = ? AND embedding IS NOT NULL AND valid_to IS NULL
           ORDER BY distance LIMIT ?`,
     args: [vecToSql(embedding), projectId, DUPLICATE_CANDIDATES],
   });
@@ -559,7 +565,7 @@ export async function searchBM25(
   const result = await db.execute({
     sql: `SELECT m.* FROM memories_fts
           JOIN memories m ON m.rowid = memories_fts.rowid
-          WHERE memories_fts MATCH ? AND m.project_id = ?
+          WHERE memories_fts MATCH ? AND m.project_id = ? AND m.valid_to IS NULL
           ORDER BY bm25(memories_fts) LIMIT ?`,
     args: [escaped, projectId, limit],
   });
@@ -612,7 +618,7 @@ export async function searchGrep(
 
   const result = await db.execute({
     sql: `SELECT * FROM memories
-          WHERE project_id = ? AND (${orClauses})
+          WHERE project_id = ? AND valid_to IS NULL AND (${orClauses})
           ORDER BY created_at DESC`,
     args,
   });
@@ -638,7 +644,7 @@ export async function searchVector(
   const result = await db.execute({
     sql: `SELECT *, vector_distance_cos(embedding, vector(?)) as distance
           FROM memories
-          WHERE project_id = ? AND embedding IS NOT NULL
+          WHERE project_id = ? AND embedding IS NOT NULL AND valid_to IS NULL
           ORDER BY distance LIMIT ?`,
     args: [vecToSql(queryEmb), projectId, limit],
   });
@@ -830,7 +836,76 @@ export async function deleteMemory(
   // memory_tags has no FK cascade; clean it up explicitly so a recycled id
   // can't inherit a dead memory's tags.
   await db.execute({ sql: "DELETE FROM memory_tags WHERE memory_id = ?", args: [id] });
+  // If the replacement was wrong, what it replaced is current again.
+  await db.execute({
+    sql: "UPDATE memories SET valid_to = NULL, superseded_by = NULL WHERE superseded_by = ? AND project_id = ?",
+    args: [id, projectId],
+  });
   return true;
+}
+
+// ── Supersession ─────────────────────────────────────────────────────────────
+
+/**
+ * Retire `oldId` in favour of `newId`. It stays in the database but leaves
+ * search, injection and dedup. False unless both are current memories of this
+ * project.
+ */
+export async function supersedeMemory(
+  db: DbConn,
+  oldId: string,
+  newId: string,
+  projectId: string
+): Promise<boolean> {
+  if (oldId === newId) return false;
+  const result = await db.execute({
+    sql: `UPDATE memories SET valid_to = ?1, superseded_by = ?2
+          WHERE id = ?3 AND project_id = ?4 AND valid_to IS NULL
+            AND EXISTS (SELECT 1 FROM memories n
+                        WHERE n.id = ?2 AND n.project_id = ?4 AND n.valid_to IS NULL)`,
+    args: [Date.now(), newId, oldId, projectId],
+  });
+  return result.rowsAffected > 0;
+}
+
+/** Undo a supersession. False when the memory is missing or already current. */
+export async function restoreMemory(db: DbConn, id: string): Promise<boolean> {
+  const result = await db.execute({
+    sql: "UPDATE memories SET valid_to = NULL, superseded_by = NULL WHERE id = ? AND valid_to IS NOT NULL",
+    args: [id],
+  });
+  return result.rowsAffected > 0;
+}
+
+export async function isCurrentMemory(
+  db: DbConn,
+  id: string,
+  projectId: string
+): Promise<boolean> {
+  const result = await db.execute({
+    sql: "SELECT 1 FROM memories WHERE id = ? AND project_id = ? AND valid_to IS NULL",
+    args: [id, projectId],
+  });
+  return result.rows.length > 0;
+}
+
+export interface RelatedMemory {
+  id: string;
+  content: string;
+  trust: TrustLevel;
+}
+
+/** Current memories close enough in topic that a new one might replace them. */
+export async function findRelated(
+  db: DbConn,
+  projectId: string,
+  embedding: Float32Array,
+  limit = 4
+): Promise<RelatedMemory[]> {
+  const near = await searchVector(db, projectId, embedding, limit);
+  return near
+    .filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD)
+    .map(({ id, content, trust }) => ({ id, content, trust }));
 }
 
 /**

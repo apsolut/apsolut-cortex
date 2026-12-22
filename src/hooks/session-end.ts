@@ -28,6 +28,7 @@ import {
   upsertProject,
 } from "../db.js";
 import { compressSession } from "../compress.js";
+import { retireReplaced, type StoredMemory } from "../reconcile.js";
 import { embed } from "../embed.js";
 import { TRACKED_FILES, CORTEX_CORRECTION_WEIGHT, CORTEX_RAW_RETENTION_DAYS } from "../config.js";
 import { exportVault } from "../export.js";
@@ -116,9 +117,9 @@ async function main() {
     }
 
     // Wrap memory storage + observation promotion + session update in a transaction
+    const added: StoredMemory[] = [];
     const tx = await db.transaction("write");
     try {
-      let stored = 0;
       for (const { mem, embedding: embeddingRaw } of prepared) {
         // Dedup: skip if a very similar memory already exists
         if (embeddingRaw) {
@@ -131,7 +132,7 @@ async function main() {
 
         const weight = mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1.0;
 
-        await insertMemory(tx, {
+        const id = await insertMemory(tx, {
           project_id: project.id,
           tier: mem.tier,
           category: mem.category,
@@ -143,7 +144,7 @@ async function main() {
           weight,
           session_id: sessionId,
         });
-        stored++;
+        added.push({ id, content: mem.content, embedding: embeddingRaw });
       }
 
       if (observationIds.length > 0 && !compressionFailed) {
@@ -155,12 +156,17 @@ async function main() {
         project_id: project.id,
         ended_at: Date.now(),
         summary: summary || undefined,
-        memories_stored: stored,
+        memories_stored: added.length,
       });
 
       await tx.commit();
     } finally {
       tx.close();
+    }
+
+    const retired = await retireReplaced(db, project.id, added);
+    if (retired > 0) {
+      console.error(`[apsolut-cortex] ${retired} outdated memories replaced`);
     }
 
     // A backlog that outlives this session is normal (recovery is batched),

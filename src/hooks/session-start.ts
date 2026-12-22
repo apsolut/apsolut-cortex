@@ -94,7 +94,7 @@ async function main() {
     if (data.source === "compact") {
       const memResult = await db.execute({
         sql: `SELECT content, category FROM memories
-              WHERE project_id = ? AND weight > ?
+              WHERE project_id = ? AND weight > ? AND valid_to IS NULL
                 AND category IN ('correction', 'decision')
               ORDER BY weight DESC, created_at DESC
               LIMIT 8`,
@@ -123,7 +123,7 @@ async function main() {
 
     // Check if this is a fresh project (no memories yet)
     const memCountResult = await db.execute({
-      sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ?",
+      sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL",
       args: [project.id],
     });
     const memCount = memCountResult.rows[0]?.n as number ?? 0;
@@ -207,7 +207,7 @@ async function main() {
 
       const memoriesResult = await db.execute({
         sql: `SELECT content, category FROM memories
-              WHERE project_id = ? AND weight > ?
+              WHERE project_id = ? AND weight > ? AND valid_to IS NULL
               ORDER BY
                 CASE WHEN category = 'correction' THEN 0
                      WHEN category = 'decision' THEN 1

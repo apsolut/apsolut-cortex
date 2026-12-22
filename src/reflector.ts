@@ -18,8 +18,8 @@ import {
   insertMemory,
   findDuplicate,
   bumpWeight,
+  rowToMemory,
   type Memory,
-  type MemoryTier,
   type MemoryCategory,
 } from "./db.js";
 import { compressSession } from "./compress.js";
@@ -51,7 +51,7 @@ export async function maybeReflect(
   const memRows = await db.execute({
     sql: `SELECT * FROM memories
           WHERE session_id = ? AND project_id = ?
-            AND source != 'reflector'
+            AND source != 'reflector' AND valid_to IS NULL
           ORDER BY created_at ASC`,
     args: [sessionId, projectId],
   });
@@ -61,27 +61,7 @@ export async function maybeReflect(
     return { source_memories: total, source_tokens: 0, reflections_stored: 0, triggered: false };
   }
 
-  const memories: Memory[] = memRows.rows.map((r) => ({
-    id: r.id as string,
-    project_id: r.project_id as string,
-    tier: r.tier as MemoryTier,
-    category: r.category as MemoryCategory,
-    trust: r.trust as Memory["trust"],
-    content: r.content as string,
-    context: r.context as string | null,
-    source: r.source as string,
-    embedding: r.embedding as ArrayBuffer | null,
-    weight: r.weight as number,
-    used_count: r.used_count as number,
-    last_used: r.last_used as number | null,
-    created_at: r.created_at as number,
-    session_id: r.session_id as string | null,
-    flagged: r.flagged as number,
-    flag_reason: r.flag_reason as string | null,
-    source_session_id: (r.source_session_id as string | null) ?? null,
-    source_start_msg_idx: (r.source_start_msg_idx as number | null) ?? null,
-    source_end_msg_idx: (r.source_end_msg_idx as number | null) ?? null,
-  }));
+  const memories: Memory[] = memRows.rows.map(rowToMemory);
 
   const text = memories
     .map((m) => `[${m.category}] ${m.content}${m.context ? ` — ${m.context}` : ""}`)

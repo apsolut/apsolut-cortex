@@ -20,3 +20,4 @@ When **not** to write one:
 - [002 — Async in-session compression via detached workers](002-async-compression.md)
 - [003 — Adopt native async hooks, keep the detached worker](003-native-async-hooks.md)
 - [004 — Hooks are per-project, and hooks buy their imports late](004-project-scoped-hooks.md)
+- [005 — Replaced facts are superseded, not deleted](005-supersession.md)

@@ -25,6 +25,7 @@ import {
 } from "./db.js";
 import { embed } from "./embed.js";
 import { compressSession } from "./compress.js";
+import { retireReplaced, type StoredMemory } from "./reconcile.js";
 import { readCursor, writeCursor } from "./buffer.js";
 import { captureTranscript, sliceRange, type TranscriptMessage } from "./transcript.js";
 import { CORTEX_CORRECTION_WEIGHT } from "./config.js";
@@ -106,7 +107,7 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
   const { memories } = compression;
 
   // 4) Insert memories with the source range, dedup by embedding.
-  let stored = 0;
+  const added: StoredMemory[] = [];
   let bumped = 0;
   for (const mem of memories) {
     const textToEmbed = mem.context ? `${mem.content} ${mem.context}` : mem.content;
@@ -124,7 +125,7 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
     }
 
     const weight = mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1.0;
-    await insertMemory(db, {
+    const id = await insertMemory(db, {
       project_id: projectId,
       tier: mem.tier as MemoryTier,
       category: mem.category as MemoryCategory,
@@ -139,7 +140,7 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
       source_start_msg_idx: cursor,
       source_end_msg_idx: endIdx,
     });
-    stored++;
+    added.push({ id, content: mem.content, embedding });
   }
 
   // 5) Advance the cursor. Even when zero memories were produced (model
@@ -147,9 +148,12 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
   //    re-process the same slice next time.
   writeCursor(sessionId, endIdx);
 
+  // Last, so being killed here costs a clean-up and not a memory.
+  await retireReplaced(db, projectId, added);
+
   return {
     raw_persisted: transcript.length,
-    memories_stored: stored,
+    memories_stored: added.length,
     duplicates_bumped: bumped,
     new_cursor: endIdx,
   };

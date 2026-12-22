@@ -19,6 +19,7 @@ import rawMessages from "./003-raw-messages.js";
 import memoryTags from "./004-memory-tags.js";
 import observationPromptId from "./005-observation-prompt-id.js";
 import decayClock from "./006-decay-clock.js";
+import supersession from "./007-supersession.js";
 
 export interface Migration {
   name: string;
@@ -34,6 +35,7 @@ export const MIGRATIONS: Migration[] = [
   memoryTags,
   observationPromptId,
   decayClock,
+  supersession,
 ];
 
 /** Age after which a lock row is assumed abandoned by a dead process. */

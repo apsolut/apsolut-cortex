@@ -11,7 +11,7 @@
 import { readFileSync } from "fs";
 import { createClient, type Client } from "@libsql/client";
 import { runMigrations } from "../../src/migrations/runner.js";
-import { insertMemory, upsertProject } from "../../src/db.js";
+import { insertMemory, supersedeMemory, upsertProject } from "../../src/db.js";
 import { embed } from "../../src/embed.js";
 
 export const FIXTURE_PROJECT_ID = "00000000-0000-0000-0000-000000000eva";
@@ -19,6 +19,8 @@ export const FIXTURE_PROJECT_ID = "00000000-0000-0000-0000-000000000eva";
 interface SeedMemory {
   /** Stable name golden entries can point at via expected_keys. */
   key?: string;
+  /** Key of the memory this one replaces; applied only when the runner asks. */
+  replaces?: string;
   /** Backdates created_at, so superseded facts are older than their replacement. */
   age_days?: number;
   tier: "episodic" | "semantic" | "procedural" | "strategic" | "meta";
@@ -121,6 +123,7 @@ export async function seedFixtureDb(): Promise<{
   projectId: string;
   memoryIds: string[];
   idByKey: Map<string, string>;
+  recordReplacements: () => Promise<void>;
 }> {
   const db = createClient({ url: ":memory:" });
   await runMigrations(db);
@@ -158,5 +161,13 @@ export async function seedFixtureDb(): Promise<{
     memoryIds.push(id);
   }
 
-  return { db, projectId: FIXTURE_PROJECT_ID, memoryIds, idByKey };
+  const recordReplacements = async () => {
+    for (const m of SHOP_MEMORIES) {
+      if (!m.replaces) continue;
+      const ok = await supersedeMemory(db, idByKey.get(m.replaces)!, idByKey.get(m.key!)!, FIXTURE_PROJECT_ID);
+      if (!ok) throw new Error(`[apsolut-cortex] fixture: ${m.key} could not replace ${m.replaces}`);
+    }
+  };
+
+  return { db, projectId: FIXTURE_PROJECT_ID, memoryIds, idByKey, recordReplacements };
 }

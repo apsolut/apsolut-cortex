@@ -1,5 +1,5 @@
 {
-  "ran_at": "2026-12-22T00:31:29.502Z",
+  "ran_at": "2026-12-22T00:38:04.700Z",
   "per_query": [
     {
       "id": "g001",
@@ -8,13 +8,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "b8289656-f25c-4669-802c-5a97bec7b122",
+        "first_match_id": "6b7d7600-53b2-4b59-a9bc-0f5d01713c11",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "b8289656-f25c-4669-802c-5a97bec7b122",
+        "first_match_id": "6b7d7600-53b2-4b59-a9bc-0f5d01713c11",
         "pass": true
       }
     },
@@ -25,13 +25,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "3eaf9b9a-4def-4130-b670-b4b5c20e7c0c",
+        "first_match_id": "d6568015-db8c-4061-9fbd-23572fa63916",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "3eaf9b9a-4def-4130-b670-b4b5c20e7c0c",
+        "first_match_id": "d6568015-db8c-4061-9fbd-23572fa63916",
         "pass": true
       }
     },
@@ -42,13 +42,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "a0527235-53e3-4838-adf0-3632511e3d89",
+        "first_match_id": "534e75cc-68e4-487e-a23f-949e69381e60",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "a0527235-53e3-4838-adf0-3632511e3d89",
+        "first_match_id": "534e75cc-68e4-487e-a23f-949e69381e60",
         "pass": true
       }
     },
@@ -59,13 +59,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "b993d544-52db-4efa-a069-df4578d0263b",
+        "first_match_id": "e43bf860-ce05-4212-8018-61d420e29287",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "b993d544-52db-4efa-a069-df4578d0263b",
+        "first_match_id": "e43bf860-ce05-4212-8018-61d420e29287",
         "pass": true
       }
     },
@@ -76,13 +76,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "9f9d2ab0-0dce-4ff1-9641-308926db0f7a",
+        "first_match_id": "db566a36-0749-4ae2-85a5-49f761c9831d",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "9f9d2ab0-0dce-4ff1-9641-308926db0f7a",
+        "first_match_id": "db566a36-0749-4ae2-85a5-49f761c9831d",
         "pass": true
       }
     },
@@ -93,7 +93,7 @@
       "hybrid": {
         "hit": true,
         "rank": 3,
-        "first_match_id": "6bdae035-afaf-44de-bd03-e292acf62691",
+        "first_match_id": "8a10aff0-90a7-44e0-bd79-007ed2120acc",
         "pass": true
       },
       "grep": {
@@ -110,13 +110,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "f0d161b4-f87b-4706-946e-cd17161d20df",
+        "first_match_id": "e80235be-5141-434f-9f10-ab7dfe2daca3",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 4,
-        "first_match_id": "f0d161b4-f87b-4706-946e-cd17161d20df",
+        "first_match_id": "e80235be-5141-434f-9f10-ab7dfe2daca3",
         "pass": true
       }
     },
@@ -161,7 +161,7 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "9fafb107-5e7f-4d9f-a6df-4016444df473",
+        "first_match_id": "6b31f675-7148-4bb4-8a13-b433dd150900",
         "pass": true
       },
       "grep": {
@@ -178,7 +178,7 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "8c16443d-676e-46d9-a3d4-c5cc8848ffc3",
+        "first_match_id": "d882076f-3fca-4db6-96dd-0f5784cac035",
         "pass": true
       },
       "grep": {
@@ -195,7 +195,7 @@
       "hybrid": {
         "hit": true,
         "rank": 4,
-        "first_match_id": "9e11c9bc-4a95-4563-8353-ffc021f3e294",
+        "first_match_id": "e0dfc626-d53f-4c1d-943a-a482c8da70e1",
         "pass": true
       },
       "grep": {
@@ -212,13 +212,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "bec20782-04cd-444d-b280-2186f1228aef",
+        "first_match_id": "d6de4c65-0689-42eb-ba13-5fdd24b1752e",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "bec20782-04cd-444d-b280-2186f1228aef",
+        "first_match_id": "d6de4c65-0689-42eb-ba13-5fdd24b1752e",
         "pass": true
       }
     },
@@ -229,7 +229,7 @@
       "hybrid": {
         "hit": true,
         "rank": 2,
-        "first_match_id": "32b97ded-45cf-4dd3-82cd-b1858b45fdb8",
+        "first_match_id": "a8945a6b-c2f0-4135-9b44-79b83403d7dd",
         "pass": true
       },
       "grep": {
@@ -246,13 +246,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "d3aedbfb-d620-4dc8-b041-8311a6a75d49",
+        "first_match_id": "a5a86f48-841d-41c0-9603-5a6027db1591",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "d3aedbfb-d620-4dc8-b041-8311a6a75d49",
+        "first_match_id": "a5a86f48-841d-41c0-9603-5a6027db1591",
         "pass": true
       }
     },
@@ -263,13 +263,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "first_match_id": "2f7c6ad4-ed73-4eb1-9a52-e8fe57100629",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "first_match_id": "2f7c6ad4-ed73-4eb1-9a52-e8fe57100629",
         "pass": true
       }
     },
@@ -280,13 +280,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "9aa1a5cf-4f22-48d6-9f70-09d68f760b75",
+        "first_match_id": "ed9a8ab3-e96e-4429-8c0b-b8d91ea8d9d2",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "9aa1a5cf-4f22-48d6-9f70-09d68f760b75",
+        "first_match_id": "ed9a8ab3-e96e-4429-8c0b-b8d91ea8d9d2",
         "pass": true
       }
     },
@@ -297,13 +297,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "d8923cdf-c8dc-45b9-b815-479d674444f8",
+        "first_match_id": "f9ca23bc-84ef-4280-8665-39f8d0984648",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "d8923cdf-c8dc-45b9-b815-479d674444f8",
+        "first_match_id": "f9ca23bc-84ef-4280-8665-39f8d0984648",
         "pass": true
       }
     },
@@ -314,13 +314,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "3a9187de-81e1-479a-bd1d-0ccf2e96fc32",
+        "first_match_id": "42186bf2-e58f-4d67-873c-f52b45496671",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "3a9187de-81e1-479a-bd1d-0ccf2e96fc32",
+        "first_match_id": "42186bf2-e58f-4d67-873c-f52b45496671",
         "pass": true
       }
     },
@@ -331,13 +331,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "a4868005-644e-472e-9bf0-3d68a89e60ec",
+        "first_match_id": "a0e0d7b4-a39c-4214-ba31-8e618f22c76f",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "a4868005-644e-472e-9bf0-3d68a89e60ec",
+        "first_match_id": "a0e0d7b4-a39c-4214-ba31-8e618f22c76f",
         "pass": true
       }
     },
@@ -348,13 +348,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "cfc8329c-304a-494f-b553-91e89d014359",
+        "first_match_id": "11a48b19-d6b7-48b7-99ce-bf96ce26ec93",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "cfc8329c-304a-494f-b553-91e89d014359",
+        "first_match_id": "11a48b19-d6b7-48b7-99ce-bf96ce26ec93",
         "pass": true
       }
     },
@@ -365,13 +365,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "first_match_id": "2f7c6ad4-ed73-4eb1-9a52-e8fe57100629",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "first_match_id": "2f7c6ad4-ed73-4eb1-9a52-e8fe57100629",
         "pass": true
       }
     },
@@ -382,13 +382,13 @@
       "hybrid": {
         "hit": true,
         "rank": 3,
-        "first_match_id": "81787629-53e0-4ecd-bf64-c919a9f044f4",
+        "first_match_id": "f0abec59-b983-4187-820b-a3cff6859c28",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "81787629-53e0-4ecd-bf64-c919a9f044f4",
+        "first_match_id": "f0abec59-b983-4187-820b-a3cff6859c28",
         "pass": true
       }
     },
@@ -399,13 +399,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "91abe0e3-0a8f-462f-8de4-4a4b9eb7e728",
+        "first_match_id": "ca241ae7-d8d0-4e22-a434-b14a4d1c3a1e",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "91abe0e3-0a8f-462f-8de4-4a4b9eb7e728",
+        "first_match_id": "ca241ae7-d8d0-4e22-a434-b14a4d1c3a1e",
         "pass": true
       }
     },
@@ -416,13 +416,13 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "183c0009-2eb7-4e74-bf0c-1863d08fe26e",
+        "first_match_id": "4baf9bb2-f58e-4fe5-853b-7935124e00bf",
         "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 3,
-        "first_match_id": "183c0009-2eb7-4e74-bf0c-1863d08fe26e",
+        "first_match_id": "4baf9bb2-f58e-4fe5-853b-7935124e00bf",
         "pass": true
       }
     },
@@ -433,7 +433,7 @@
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "6bdae035-afaf-44de-bd03-e292acf62691",
+        "first_match_id": "8a10aff0-90a7-44e0-bd79-007ed2120acc",
         "pass": true
       },
       "grep": {
@@ -450,13 +450,13 @@
       "hybrid": {
         "hit": true,
         "rank": 2,
-        "first_match_id": "04fc309a-032c-4fbe-bc64-9b90f92c90cb",
+        "first_match_id": "e358dea5-611b-46df-8155-b280c9e9d1cc",
         "pass": false
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "04fc309a-032c-4fbe-bc64-9b90f92c90cb",
+        "first_match_id": "e358dea5-611b-46df-8155-b280c9e9d1cc",
         "pass": true
       }
     },
@@ -467,13 +467,13 @@
       "hybrid": {
         "hit": true,
         "rank": 2,
-        "first_match_id": "5994260e-3d74-4ed0-83eb-52a483bc20ca",
+        "first_match_id": "d6b859d5-d303-459a-ae70-f048e5b9bb50",
         "pass": false
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "5994260e-3d74-4ed0-83eb-52a483bc20ca",
+        "first_match_id": "d6b859d5-d303-459a-ae70-f048e5b9bb50",
         "pass": true
       }
     },
@@ -484,13 +484,13 @@
       "hybrid": {
         "hit": true,
         "rank": 4,
-        "first_match_id": "52bd0a94-ddf8-4510-a81e-f98ded243e55",
+        "first_match_id": "40707d2c-250f-49a7-90d4-b21d6b91bcba",
         "pass": false
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "52bd0a94-ddf8-4510-a81e-f98ded243e55",
+        "first_match_id": "40707d2c-250f-49a7-90d4-b21d6b91bcba",
         "pass": true
       }
     },
@@ -501,13 +501,13 @@
       "hybrid": {
         "hit": true,
         "rank": 2,
-        "first_match_id": "b63ca70e-8edf-413e-b471-f2a0e2e8511b",
+        "first_match_id": "05ce1a96-2196-4e39-84db-68bfdd6268f4",
         "pass": false
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "b63ca70e-8edf-413e-b471-f2a0e2e8511b",
+        "first_match_id": "05ce1a96-2196-4e39-84db-68bfdd6268f4",
         "pass": true
       }
     },
@@ -595,6 +595,74 @@
         "first_match_id": null,
         "pass": true
       }
+    },
+    {
+      "id": "g201r",
+      "kind": "replaced",
+      "query": "which payment provider do we use for cards?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "e358dea5-611b-46df-8155-b280c9e9d1cc",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "e358dea5-611b-46df-8155-b280c9e9d1cc",
+        "pass": true
+      }
+    },
+    {
+      "id": "g202r",
+      "kind": "replaced",
+      "query": "what database does the orders service use?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "d6b859d5-d303-459a-ae70-f048e5b9bb50",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "d6b859d5-d303-459a-ae70-f048e5b9bb50",
+        "pass": true
+      }
+    },
+    {
+      "id": "g203r",
+      "kind": "replaced",
+      "query": "which branch do I cut a release from?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "40707d2c-250f-49a7-90d4-b21d6b91bcba",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "40707d2c-250f-49a7-90d4-b21d6b91bcba",
+        "pass": true
+      }
+    },
+    {
+      "id": "g204r",
+      "kind": "replaced",
+      "query": "how long does a login session last?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "05ce1a96-2196-4e39-84db-68bfdd6268f4",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "05ce1a96-2196-4e39-84db-68bfdd6268f4",
+        "pass": true
+      }
     }
   ],
   "by_kind": {
@@ -632,6 +700,11 @@
       "total": 5,
       "hybrid": 0,
       "grep": 3
+    },
+    "replaced": {
+      "total": 4,
+      "hybrid": 4,
+      "grep": 4
     }
   },
   "pairs": {
