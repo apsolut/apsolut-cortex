@@ -1,16 +1,16 @@
 # Compression providers
 
-> Filled in by M7 (provider-agnostic, token-tiered routing via Vercel AI SDK).
+cortex turns observations into memories with the first of these that works:
 
-Until then: compression uses Anthropic (`claude-haiku-4-5-20251001`) primary with Ollama fallback (`qwen2.5-coder:7b`). Configure via `APSOLUT_CORTEX_ANTHROPIC_API_KEY`; see [CONFIG.md](CONFIG.md).
+1. **Anthropic**, `claude-haiku-4-5-20251001`, when a key is set.
+2. **Ollama**, `qwen2.5-coder:7b`, when no key is set or the Anthropic call fails.
 
-Planned matrix:
+With neither, observations are kept and compressed once a provider is available. Embeddings and search are local and need no provider.
 
-| Env var present | Tier 0–5k | Tier 5k–30k | Tier 30k+ |
-|-----------------|-----------|-------------|-----------|
-| Ollama only | local | local | local |
-| `ANTHROPIC_API_KEY` | Ollama (if available) | Haiku | Sonnet |
-| `OPENAI_API_KEY` (no Anthropic) | Ollama (if available) | gpt-4o-mini | gpt-4o |
-| `GOOGLE_API_KEY` (no Anthropic) | Ollama (if available) | Gemini Flash | Gemini Pro |
+- Where to put the key: [README](../README.md#where-to-put-the-key)
+- Variables, including how to change models: [CONFIG.md](CONFIG.md)
+- Local setup: [OLLAMA.md](OLLAMA.md)
 
-Full routing config in `APSOLUT_CORTEX_COMPRESS_TIERS` (JSON tier table). See [PHASE2-BUILD-ORDER.md → M7](PHASE2-BUILD-ORDER.md) for the planned schema and fallback rules.
+## Not built yet
+
+OpenAI and Google providers, and choosing a model by session size, are planned but do not exist. The design is in [PHASE2-BUILD-ORDER.md](PHASE2-BUILD-ORDER.md).

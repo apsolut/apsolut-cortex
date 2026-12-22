@@ -1723,13 +1723,17 @@ function diagnoseGitBash(probe) {
     return { status: "no-git" };
   return probe.exists(realBashPath(probe.gitRoot)) ? { status: "ok", path: realBashPath(probe.gitRoot) } : { status: "partial-git", gitRoot: probe.gitRoot };
 }
+function gitRootFromExe(gitExe) {
+  const parent = winPath.dirname(winPath.dirname(gitExe));
+  return /^(mingw|ucrt|clang)/i.test(winPath.basename(parent)) ? winPath.dirname(parent) : parent;
+}
 function findGitRoot() {
   try {
     const out = execFileSync("where", ["git"], { encoding: "utf-8" });
     const first = out.split(/\r?\n/).map((s) => s.trim()).find(Boolean);
     if (!first)
       return;
-    return winPath.dirname(winPath.dirname(first));
+    return gitRootFromExe(first);
   } catch {
     return;
   }

@@ -94,14 +94,10 @@ apsolut-cortex export                   # writes ~/.apsolut-cortex/obsidian/
 
 Layout — see [STORAGE.md](STORAGE.md#directory-layout) for full detail. Open `~/.apsolut-cortex/obsidian/` as an Obsidian vault to browse, then use the `_health.md` page to spot memories that need `promote` / `demote`.
 
-## Audit (lint pass)
-
-> Filled in by M8. Run weekly: `apsolut-cortex audit` reports near-duplicates, contradiction candidates, orphan tags, stale high-trust memories, and low-trust high-use memories. Read-only by default; `--apply` executes suggested merges/demotions.
-
 ## Provider health
 
-> Filled in by M7. The compression router probes each configured provider on startup; tier merging and circuit-breaker fallback are documented there.
+`apsolut-cortex doctor` shows whether a key is visible, how many observations are waiting, and whether the circuit breaker is open. After fixing a provider, run `apsolut-cortex db reset-breaker` to retry at once.
 
-## Common issues
+## Not built yet
 
-> Filled in as they're discovered.
+An `audit` command that reports near-duplicates, contradictions and stale memories is planned. It does not exist today.

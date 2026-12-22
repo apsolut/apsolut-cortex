@@ -12,6 +12,7 @@ Parse the user's input to determine:
 - **category** (required): One of `correction`, `insight`, `decision`, `discovery`, `fact`, `pattern`
 - **tier** (optional): `episodic` (specific event), `semantic` (general fact), `procedural` (how-to), `strategic` (architectural decision), or `meta` (how to work with this project). Defaults to `semantic`.
 - **context** (optional): what was happening when the memory was captured
+- **replaces** (optional): ID of an older memory this one makes outdated. Use an ID returned by `memory_search`, never a guess
 
 Only `content` and `category` are required. Do not invent other fields.
 

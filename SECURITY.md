@@ -2,12 +2,7 @@
 
 ## Supported versions
 
-Only the latest minor release line is supported. cortex is in active Phase 2 development and pre-1.0 — older lines do not get backports.
-
-| Version | Supported |
-|---------|-----------|
-| `0.12.x` | ✅ Current |
-| `< 0.12` | ❌ Please upgrade |
+Only the latest release on npm is supported. cortex is pre-1.0, and older versions do not get backports.
 
 ## What to report
 
@@ -27,10 +22,7 @@ Out of scope:
 
 ## How to report
 
-**Do not open a public GitHub issue.** Use one of:
-
-1. GitHub's private vulnerability reporting: <https://github.com/apsolut/apsolut-cortex/security/advisories/new>
-2. Email the maintainer (preferred for time-sensitive issues; address in the repo's `package.json` author or homepage).
+**Do not open a public GitHub issue.** Use GitHub's private vulnerability reporting: <https://github.com/apsolut/apsolut-cortex/security/advisories/new>
 
 Please include:
 

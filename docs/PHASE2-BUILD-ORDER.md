@@ -1,5 +1,7 @@
 # apsolut-cortex Phase 2 — Build Order (v3, fact-checked against actual codebase)
 
+> **Historical plan, not documentation.** Written before most of this was built, and not kept current. For what exists today see the [README](../README.md) and [CHANGELOG](../CHANGELOG.md).
+
 > Paste this entire document as the first message to your AI coding agent (Claude Code, etc.) when starting Phase 2 work on `apsolut-cortex`.
 
 ---

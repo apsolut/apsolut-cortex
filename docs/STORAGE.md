@@ -29,7 +29,7 @@ The vault under `obsidian/` is fully regenerable from `memory.db` and is overwri
 
 ## Schema
 
-Tables (current as of M6 + M5 rest):
+Tables:
 
 | Table | Origin | Purpose |
 |---|---|---|
@@ -76,4 +76,4 @@ Out of scope for Phase 2. When we want it, M3's encryption-at-rest work is the p
 
 ## Encryption at rest
 
-> Filled in by M3. libSQL-native `encryptionKey` + OS keychain via `@napi-rs/keyring`.
+Opt-in, off by default. `apsolut-cortex db re-encrypt` turns on libSQL's own encryption, with the key kept in the OS keychain. Not supported on native Linux. See [OPERATIONS.md](OPERATIONS.md#encryption-at-rest-opt-in).

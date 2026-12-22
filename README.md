@@ -37,6 +37,7 @@ Topic-focused docs live in [`docs/`](docs/) — start there if you want the deep
 - [Configuration](docs/CONFIG.md) — all `APSOLUT_CORTEX_*` env vars
 - [Storage](docs/STORAGE.md) — what lives under `~/.apsolut-cortex/` and the DB schema
 - [Compression providers](docs/PROVIDERS.md) — Anthropic API vs local alternatives
+- [Codex, Antigravity and Grok](docs/OTHER-TOOLS.md) — sharing the same memory with other AI tools
 - [Ollama setup](docs/OLLAMA.md) — fully local compression, no API key
 - [Knowledge / research notes](docs/KNOWLEDGE.md) — memory-systems methodologies: implemented vs candidate
 - [Decision records](docs/decisions/) — why libSQL, why async compression, etc.
@@ -140,12 +141,12 @@ flagged. See [Project status](#project-status) for the honest caveats.
 | **MCP tools** | Six tools Claude can call directly (see [below](#mcp-tools)). |
 | **Cross-platform setup** | Works on macOS, Windows, and WSL2. `apsolut-cortex doctor` diagnoses why hooks aren't firing. |
 
-### 🧪 Experimental / opt-in
+### 🧪 Experimental
 
 | Capability | Status |
 |---|---|
 | **Encryption at rest** | libSQL-native encryption via `db re-encrypt`, key stored in the OS keychain. Opt-in; default is plaintext. Works on Windows & macOS; **not supported on native Linux**. **Key loss = data loss** — always `backup` first. |
-| **In-session compression** | Token-budget background worker + `PreCompact` safety capture. Compresses mid-session without blocking tool execution. Smoke-tested on limited hardware. |
+| **In-session compression** | On by default since `init` registers it. Token-budget background worker + `PreCompact` safety capture. Compresses mid-session without blocking tool execution. Smoke-tested on limited hardware. |
 
 ### 🔜 Planned
 
@@ -201,6 +202,8 @@ Hooks fire across the Claude Code session lifecycle:
 ---
 
 ## MCP tools
+
+These also work from [Codex, Antigravity and Grok](docs/OTHER-TOOLS.md).
 
 Tools Claude can call directly during a session:
 
@@ -480,7 +483,7 @@ ship but are still being hardened. In brief:
   re-encrypt test suite is skipped on Linux CI), and `db re-encrypt` refuses
   there with a clear message instead of producing an unreadable database.
   **Key loss = data loss:** always run `backup` before enabling.
-- **In-session compression — opt-in, new.** The token-budget worker + `PreCompact`
+- **In-session compression — new, on by default.** The token-budget worker + `PreCompact`
   hooks have only been smoke-tested on limited hardware. If a long session leaves
   stuck buffer files under `~/.apsolut-cortex/buffer/`, `migrate` clears the lock
   on next start; if compression itself fails, the session-end fallback still
