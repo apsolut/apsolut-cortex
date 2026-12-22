@@ -723,6 +723,21 @@ async function searchGrep(db, projectId, query, limit) {
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map((s) => s.memory);
 }
+async function listReplaced(db, projectId) {
+  const result = await db.execute({
+    sql: `SELECT m.id, m.content, m.valid_to, n.content AS replacement
+          FROM memories m LEFT JOIN memories n ON n.id = m.superseded_by
+          WHERE m.project_id = ? AND m.valid_to IS NOT NULL
+          ORDER BY m.valid_to DESC`,
+    args: [projectId]
+  });
+  return result.rows.map((r) => ({
+    id: r.id,
+    content: r.content,
+    valid_to: r.valid_to,
+    replacement: r.replacement
+  }));
+}
 async function restoreMemory(db, id) {
   const result = await db.execute({
     sql: "UPDATE memories SET valid_to = NULL, superseded_by = NULL WHERE id = ? AND valid_to IS NOT NULL",
@@ -1803,6 +1818,11 @@ async function previewDeletion(db, filters, sampleSize = 5) {
 }
 async function applyDeletion(db, filters) {
   const { sql, args } = buildDeleteQuery(filters);
+  await db.execute({
+    sql: `UPDATE memories SET valid_to = NULL, superseded_by = NULL
+          WHERE superseded_by IN (${sql.replace(/^DELETE FROM memories/, "SELECT id FROM memories")})`,
+    args
+  });
   const result = await db.execute({ sql, args });
   await db.execute("DELETE FROM memory_tags WHERE memory_id NOT IN (SELECT id FROM memories)");
   return result.rowsAffected;
@@ -2408,11 +2428,23 @@ async function demoteCmd(id) {
     console.log(`[apsolut-cortex] ✓ Demoted ${id}: ${result.previous} → ${result.next}`);
 }
 async function reinstateCmd(id) {
+  const db = await getDb();
   if (!id) {
-    console.log("[apsolut-cortex] usage: apsolut-cortex reinstate <memory-id>");
+    if (!existsSync9(PROJECT_CONFIG)) {
+      console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init");
+      return;
+    }
+    const project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+    const replaced = await listReplaced(db, project.id);
+    console.log(`[apsolut-cortex] ${replaced.length} replaced memories in ${project.name}. Bring one back with: apsolut-cortex reinstate <memory-id>`);
+    for (const r of replaced) {
+      console.log(`
+  ${r.id}  (${new Date(r.valid_to).toISOString().slice(0, 10)})`);
+      console.log(`    was: ${r.content}`);
+      console.log(`    now: ${r.replacement ?? "(replacement no longer stored)"}`);
+    }
     return;
   }
-  const db = await getDb();
   if (await restoreMemory(db, id))
     console.log(`[apsolut-cortex] ✓ Reinstated ${id}. It is returned by search again.`);
   else {

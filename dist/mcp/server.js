@@ -870,6 +870,13 @@ async function supersedeMemory(db, oldId, newId, projectId) {
   });
   return result.rowsAffected > 0;
 }
+async function correctMemory(db, wrongId, correctionId, projectId) {
+  await db.execute({
+    sql: "UPDATE memories SET superseded_by = ? WHERE superseded_by = ? AND project_id = ?",
+    args: [correctionId, wrongId, projectId]
+  });
+  return deleteMemory(db, wrongId, projectId);
+}
 async function isCurrentMemory(db, id, projectId) {
   const result = await db.execute({
     sql: "SELECT 1 FROM memories WHERE id = ? AND project_id = ? AND valid_to IS NULL",
@@ -877,8 +884,10 @@ async function isCurrentMemory(db, id, projectId) {
   });
   return result.rows.length > 0;
 }
-async function findRelated(db, projectId, embedding, limit = 4) {
-  const near = await searchVector(db, projectId, embedding, limit);
+var RELATED_SCAN = 50;
+var MAX_RELATED = 4;
+async function findRelated(db, projectId, embedding) {
+  const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
   return near.filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD).map(({ id, content, trust }) => ({ id, content, trust }));
 }
 
@@ -1409,7 +1418,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "memory_contradict",
-      description: "Mark a memory as wrong or outdated. With `correction` or `replaced_by`, the old memory is kept as history but no longer returned. With neither, it is deleted permanently. Only memories of the current project can be affected.",
+      description: "Mark a memory as wrong or outdated. If it was true but has changed, pass `replaced_by`: the old memory is kept as history but no longer returned. If it was never true, it is deleted permanently, and `correction` stores the right information in its place. Only memories of the current project can be affected.",
       annotations: {
         title: "Replace or delete a wrong memory",
         readOnlyHint: false,
@@ -1580,7 +1589,7 @@ Call memory_rate(id, score) after using these.`);
           }
         }
         const weight = category === "correction" ? CORTEX_CORRECTION_WEIGHT2 : CORTEX_MANUAL_WEIGHT2;
-        const related = embeddingRaw && !replaces ? await findRelated(db, p.id, embeddingRaw) : [];
+        const related = embeddingRaw && !replaces ? (await findRelated(db, p.id, embeddingRaw)).slice(0, MAX_RELATED) : [];
         const id = await insertMemory(db, {
           project_id: p.id,
           tier,
@@ -1625,7 +1634,7 @@ Call memory_rate(id, score) after using these.`);
         const p = requireProject();
         const id = String(args?.id ?? "");
         const correction = args?.correction ? stripPrivate(String(args.correction)) : null;
-        let replacement = args?.replaced_by ? String(args.replaced_by) : null;
+        const replacement = args?.replaced_by ? String(args.replaced_by) : null;
         if (!id)
           return textResult(`${TAG} Error: id is required`, true);
         if (correction && replacement) {
@@ -1648,18 +1657,20 @@ Call memory_rate(id, score) after using these.`);
           } catch (e) {
             console.error(`[apsolut-cortex] embedding failed for correction: ${e}`);
           }
-          replacement = await insertMemory(db, {
+          const newId = await insertMemory(db, {
             project_id: p.id,
             tier: "episodic",
             category: "correction",
             trust: "observed",
             content: correction,
-            context: `Replaced memory ${id}`,
+            context: `Replaced wrong memory ${id}`,
             source: "manual",
             embedding,
             weight: CORTEX_CORRECTION_WEIGHT2,
             session_id: null
           });
+          await correctMemory(db, id, newId, p.id);
+          return textResult(`${TAG} Deleted wrong memory ${id}. Stored correction as ${newId}.`);
         }
         const replaced = await supersedeMemory(db, id, replacement, p.id);
         return replaced ? textResult(`${TAG} Memory ${id} is replaced by ${replacement} and no longer returned.`) : textResult(`${TAG} ${replacement} is not another current memory in project ${p.name} \u2014 nothing replaced.`, true);

@@ -804,8 +804,10 @@ async function supersedeMemory(db, oldId, newId, projectId) {
   });
   return result.rowsAffected > 0;
 }
-async function findRelated(db, projectId, embedding, limit = 4) {
-  const near = await searchVector(db, projectId, embedding, limit);
+var RELATED_SCAN = 50;
+var MAX_RELATED = 4;
+async function findRelated(db, projectId, embedding) {
+  const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
   return near.filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD).map(({ id, content, trust }) => ({ id, content, trust }));
 }
 
@@ -1065,9 +1067,8 @@ async function retireReplaced(db, projectId, stored, judge = judgeReplacements) 
   for (const m of stored) {
     if (!m.embedding)
       continue;
-    for (const old of await findRelated(db, projectId, m.embedding)) {
-      if (batch.has(old.id) || old.trust === "proven" || old.trust === "canonical")
-        continue;
+    const older = (await findRelated(db, projectId, m.embedding)).filter((old) => !batch.has(old.id) && old.trust !== "proven" && old.trust !== "canonical");
+    for (const old of older.slice(0, MAX_RELATED)) {
       pairs.push({ newId: m.id, newContent: m.content, old });
     }
   }

@@ -678,6 +678,7 @@ var init_paths = __esm(() => {
 // src/db.ts
 var exports_db = {};
 __export(exports_db, {
+  MAX_RELATED: () => MAX_RELATED,
   bumpWeight: () => bumpWeight,
   findDuplicate: () => findDuplicate,
   findRelated: () => findRelated,
@@ -920,11 +921,11 @@ async function supersedeMemory(db, oldId, newId, projectId) {
   });
   return result.rowsAffected > 0;
 }
-async function findRelated(db, projectId, embedding, limit = 4) {
-  const near = await searchVector(db, projectId, embedding, limit);
+async function findRelated(db, projectId, embedding) {
+  const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
   return near.filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD).map(({ id, content, trust }) => ({ id, content, trust }));
 }
-var _db = null, _initialized = false, DUPLICATE_CANDIDATES = 5, GREP_STOP_WORDS;
+var _db = null, _initialized = false, DUPLICATE_CANDIDATES = 5, GREP_STOP_WORDS, RELATED_SCAN = 50, MAX_RELATED = 4;
 var init_db = __esm(() => {
   init_config();
   init_dedup();
@@ -1431,9 +1432,8 @@ async function retireReplaced(db, projectId, stored, judge = judgeReplacements) 
   for (const m of stored) {
     if (!m.embedding)
       continue;
-    for (const old of await findRelated(db, projectId, m.embedding)) {
-      if (batch.has(old.id) || old.trust === "proven" || old.trust === "canonical")
-        continue;
+    const older = (await findRelated(db, projectId, m.embedding)).filter((old) => !batch.has(old.id) && old.trust !== "proven" && old.trust !== "canonical");
+    for (const old of older.slice(0, MAX_RELATED)) {
       pairs.push({ newId: m.id, newContent: m.content, old });
     }
   }
