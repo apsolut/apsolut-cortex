@@ -4,7 +4,7 @@ Survey of methodologies from the memory-systems literature, mapped against what
 cortex already implements. This is a research backlog, not a commitment: when an
 item ships, write an ADR in `docs/decisions/` and remove it from here.
 
-Last reviewed: 2026-07-27.
+Last reviewed: 2026-12-22.
 
 ## Already implemented (don't re-invent)
 

@@ -29,6 +29,7 @@ async function freshDb(): Promise<Client> {
 }
 
 const savedAnthropicKey = process.env.ANTHROPIC_API_KEY;
+const savedCortexKey = process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY;
 const savedOllamaHost = process.env.OLLAMA_HOST;
 const savedBreaker = existsSync(BREAKER_PATH) ? readFileSync(BREAKER_PATH, "utf-8") : null;
 const testSessions: string[] = [];
@@ -36,6 +37,7 @@ let tmpDir = "";
 
 beforeAll(() => {
   delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY;
   process.env.OLLAMA_HOST = "http://127.0.0.1:1";
   try { unlinkSync(BREAKER_PATH); } catch {}
   tmpDir = mkdtempSync(join(tmpdir(), "cortex-compress-runner-"));
@@ -44,6 +46,7 @@ beforeAll(() => {
 afterAll(() => {
   if (savedAnthropicKey === undefined) delete process.env.ANTHROPIC_API_KEY;
   else process.env.ANTHROPIC_API_KEY = savedAnthropicKey;
+  if (savedCortexKey !== undefined) process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY = savedCortexKey;
   if (savedOllamaHost === undefined) delete process.env.OLLAMA_HOST;
   else process.env.OLLAMA_HOST = savedOllamaHost;
   if (savedBreaker === null) {

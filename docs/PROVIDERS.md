@@ -2,7 +2,7 @@
 
 > Filled in by M7 (provider-agnostic, token-tiered routing via Vercel AI SDK).
 
-Until then: compression uses Anthropic (`claude-haiku-4-5-20251001`) primary with Ollama fallback (`qwen2.5-coder:7b`). Configure via `ANTHROPIC_API_KEY`.
+Until then: compression uses Anthropic (`claude-haiku-4-5-20251001`) primary with Ollama fallback (`qwen2.5-coder:7b`). Configure via `APSOLUT_CORTEX_ANTHROPIC_API_KEY`; see [CONFIG.md](CONFIG.md).
 
 Planned matrix:
 

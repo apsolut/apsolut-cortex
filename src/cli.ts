@@ -42,11 +42,12 @@ import {
   countUnprocessedObservations,
   restoreMemory,
   listReplaced,
+  CORTEX_DIR,
 } from "./db.js";
 import { runMigrations } from "./migrations/runner.js";
 import { getLastRetrieval, logCorrection } from "./logs.js";
 import { embed } from "./embed.js";
-import { CORTEX_CORRECTION_WEIGHT } from "./config.js";
+import { anthropicKey, CORTEX_CORRECTION_WEIGHT } from "./config.js";
 import { snapshot, listBackups, restore, reencryptToKey, reencryptUnsupportedReason, BACKUP_DIR } from "./backup.js";
 import { getDbKey, setDbKey, generateDbKey } from "./keyring.js";
 import { exportVault, OBSIDIAN_DIR } from "./export.js";
@@ -103,6 +104,7 @@ switch (cmd) {
   case "migrate":            await migrate(); break;
   case "correct":            await correctCmd(process.argv.slice(3)); break;
   case "export":             await exportCmd(); break;
+  case "claude":             await claudeCmd(process.argv.slice(3)); break;
   case "promote":            await promoteCmd(process.argv[3]); break;
   case "demote":             await demoteCmd(process.argv[3]); break;
   case "reinstate":          await reinstateCmd(process.argv[3]); break;
@@ -136,6 +138,7 @@ switch (cmd) {
   │  Commands:                                       │
   │    init        Set up memory for a project       │
   │    status      Show memory stats                 │
+  │    claude      Start Claude Code with your key   │
   │    migrate     Apply pending schema migrations   │
   │    correct     Flag last retrieval as a miss     │
   │    export      Export memories to Obsidian vault │
@@ -337,7 +340,7 @@ async function init() {
   ${d("──────────────────────────────────────────────────────────")}
 
   Restart Claude Code, then say ${y('"/apsolut-recall <topic>"')} to search.
-  compression: ANTHROPIC_API_KEY → ollama fallback → loud error
+  compression: Anthropic key → ollama fallback → loud error
 
 `;
   console.log(BANNER);
@@ -453,11 +456,15 @@ async function doctor() {
 
   // ── Compression provider ───────────────────────────────────────────────
   const breaker = getBreakerState();
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.log(`${y("⚠")} ANTHROPIC_API_KEY not set in this shell — compression falls back to Ollama.`);
+  const unresolved = process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY?.trim().startsWith("op://");
+  if (unresolved) {
+    console.log(`${y("⚠")} APSOLUT_CORTEX_ANTHROPIC_API_KEY is an unresolved 1Password reference — start Claude Code with \`apsolut-cortex claude\`.`);
+  }
+  if (!anthropicKey()) {
+    console.log(`${y("⚠")} No Anthropic API key in this shell — compression falls back to Ollama.`);
     console.log(`    Hooks inherit Claude Code's environment, not your shell profile.`);
   } else {
-    console.log(`${g("✓")} ANTHROPIC_API_KEY present (Haiku compression available)`);
+    console.log(`${g("✓")} Anthropic API key present (Haiku compression available)`);
   }
   if (breaker.failures > 0) {
     const mins = Math.round((Date.now() - breaker.lastFailure) / 60000);
@@ -710,6 +717,21 @@ async function correctCmd(args: string[]) {
   console.log(`[apsolut-cortex] ✓ Flagged retrieval as a miss in ~/.apsolut-cortex/logs/corrections.jsonl`);
   if (!correctionText) {
     console.log(`[apsolut-cortex]   (pass --with "<correct answer>" to also store the fix as a new memory)`);
+  }
+}
+
+// ── Launch Claude Code ───────────────────────────────────────────────────────
+
+async function claudeCmd(args: string[]) {
+  const { launchClaude } = await import("./launch.js");
+  try {
+    process.exitCode = await launchClaude(args, [
+      join(CORTEX_DIR, ".env.local"),
+      join(PACKAGE_ROOT, ".env.local"),
+    ]);
+  } catch (e) {
+    console.error(`[apsolut-cortex] ${e instanceof Error ? e.message : e}`);
+    process.exitCode = 1;
   }
 }
 

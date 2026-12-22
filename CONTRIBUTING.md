@@ -13,7 +13,7 @@ Thanks for the interest. cortex is a small, opinionated tool — contributions a
 git clone https://github.com/apsolut/apsolut-cortex.git
 cd apsolut-cortex
 bun install
-bun test          # currently 72 passing across 11 files
+bun test
 bun run build     # outputs dist/ + scripts/
 ```
 

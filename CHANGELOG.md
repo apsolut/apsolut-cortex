@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - After compression, the model is asked which older memories the new ones replace. It cannot retire `proven` or `canonical` memories.
   - `apsolut-cortex reinstate` lists replaced memories, and `reinstate <id>` brings one back. Deleting a replacement also brings back what it replaced.
 - `APSOLUT_CORTEX_RELATED_THRESHOLD` (default 0.35).
+- `apsolut-cortex claude [args]` starts Claude Code with the compression key set, resolving a 1Password reference from `.env.local` if there is one.
+- `APSOLUT_CORTEX_ANTHROPIC_API_KEY`, a key only cortex reads. `ANTHROPIC_API_KEY` still works, but Claude Code also uses it in place of a subscription once approved.
 
 ### Fixed
 - **Session-end compression had no timeout of its own.** Claude Code's docs give `SessionEnd` hooks 1.5 seconds by default, which is too short for a model call; observations from a cancelled run roll over to the next session. The hook now asks for 60 s. Plugin installs must also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.

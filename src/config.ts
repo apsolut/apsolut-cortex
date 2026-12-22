@@ -24,6 +24,19 @@ function envStr(key: string, fallback: string): string {
  * model id is a time bomb. When the id is retired, compression starts failing
  * on every machine with no way to point it somewhere else short of a release.
  */
+/**
+ * Key for compression calls. The cortex-specific name comes first because
+ * Claude Code reads ANTHROPIC_API_KEY too, and once approved bills the whole
+ * session to it instead of the user's subscription.
+ *
+ * An op:// value is a 1Password reference nobody resolved, not a key.
+ */
+export function anthropicKey(): string | undefined {
+  return [process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY, process.env.ANTHROPIC_API_KEY]
+    .map((v) => v?.trim())
+    .find((v) => v && !v.startsWith("op://"));
+}
+
 export const CORTEX_ANTHROPIC_MODEL = envStr(
   "APSOLUT_CORTEX_ANTHROPIC_MODEL",
   "claude-haiku-4-5-20251001"

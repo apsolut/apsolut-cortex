@@ -6,14 +6,15 @@ Runbook for day-to-day operation of apsolut-cortex on a development machine.
 
 ## Hook setup
 
-Two installable hook sets — pick one. `init` is the safe default for everyone; `install-hooks` is the M6 opt-in upgrade for power users.
-
 ```bash
-apsolut-cortex init                 # legacy hook set: SessionStart + PostToolUse + Stop + SessionEnd
-apsolut-cortex install-hooks        # M6 set: adds PreCompact + token-budget background worker
+apsolut-cortex init                      # set up this project, including all hooks
+apsolut-cortex install-hooks             # re-wire or repair the hooks
+apsolut-cortex install-hooks --global    # register machine-wide instead
 ```
 
-`install-hooks` is idempotent — it strips any prior cortex entry in `~/.claude/settings.json` before adding the M6 commands, and leaves other tools' hooks alone. Restart Claude Code for the change to take effect.
+Hooks are registered per project, in `.claude/settings.local.json`. Both commands replace earlier cortex entries and leave other tools' hooks alone. Restart Claude Code afterwards.
+
+Re-run `init` after upgrading to 0.16.0: it registers the `SessionEnd` timeout that compression needs.
 
 ## Migrations
 

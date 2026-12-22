@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import { coerceCategory, coerceTier, clampText, CONTENT_MAX, CONTEXT_MAX } from "./validate.js";
-import { CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL } from "./config.js";
+import { anthropicKey, CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL } from "./config.js";
 
 const BREAKER_PATH = join(homedir(), ".apsolut-cortex", "compression-state.json");
 const MAX_FAILURES = 3;
@@ -19,7 +19,7 @@ const COOLDOWN_MS = 60 * 60 * 1000; // 1 hour
  */
 export function providerConfigured(): boolean {
   return Boolean(
-    process.env.ANTHROPIC_API_KEY ||
+    anthropicKey() ||
     process.env.OLLAMA_HOST ||
     process.env.APSOLUT_CORTEX_OLLAMA_MODEL
   );
@@ -134,7 +134,7 @@ async function askAnthropic(system: string, prompt: string): Promise<string> {
   // Hook budgets are measured in seconds; the SDK's default timeout is 10
   // minutes with retries, which can outlive the hook itself (and, on the
   // PostToolUse synchronous path, freeze a tool call behind it).
-  const client = new Anthropic({ timeout: 30_000, maxRetries: 1 });
+  const client = new Anthropic({ apiKey: anthropicKey(), timeout: 30_000, maxRetries: 1 });
 
   const response = await client.messages.create({
     model: CORTEX_ANTHROPIC_MODEL,
@@ -209,7 +209,7 @@ export async function judgeReplacements(candidates: ReplacementCandidate[]): Pro
     .map((c, i) => `[${i + 1}]\nOLDER: ${JSON.stringify(c.older)}\nNEWER: ${JSON.stringify(c.newer)}`)
     .join("\n\n");
   try {
-    const ask = process.env.ANTHROPIC_API_KEY ? askAnthropic : askOllama;
+    const ask = anthropicKey() ? askAnthropic : askOllama;
     return parseReplaced(await ask(REPLACEMENT_PROMPT, prompt), candidates.length);
   } catch (e) {
     console.error(`[apsolut-cortex] replacement check skipped: ${e}`);
@@ -282,7 +282,7 @@ export async function compressSession(
   }
 
   // Primary: Anthropic API
-  if (process.env.ANTHROPIC_API_KEY) {
+  if (anthropicKey()) {
     try {
       const result = parseResult(await askAnthropic(SYSTEM_PROMPT, sessionPrompt(observations, project)));
       resetBreaker();
@@ -313,7 +313,7 @@ export async function compressSession(
       "║  Neither Anthropic API nor Ollama is available.             ║",
       "║                                                              ║",
       "║  To fix:                                                     ║",
-      "║  Option 1: Set ANTHROPIC_API_KEY in your environment         ║",
+      "║  Option 1: Set APSOLUT_CORTEX_ANTHROPIC_API_KEY              ║",
       "║  Option 2: Run Ollama locally (ollama serve)                 ║",
       "║            Default model: qwen2.5-coder:7b                  ║",
       "║  Custom model: APSOLUT_CORTEX_OLLAMA_MODEL=<model>           ║",
