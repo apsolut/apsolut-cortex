@@ -23,6 +23,9 @@ function envStr(key, fallback) {
   const val = process.env[key]?.trim();
   return val ? val : fallback;
 }
+function anthropicKey() {
+  return [process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY, process.env.ANTHROPIC_API_KEY].map((v) => v?.trim()).find((v) => v && !v.startsWith("op://"));
+}
 var CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL, CORTEX_DUPLICATE_THRESHOLD, CORTEX_RELATED_THRESHOLD, CORTEX_DECAY_DAYS, CORTEX_DECAY_OBSERVED, CORTEX_DECAY_VALIDATED, CORTEX_PRUNE_WEIGHT, CORTEX_RRF_K, CORTEX_MMR_LAMBDA, CORTEX_SEARCH_LIMIT_MAX, CORTEX_SEARCH_MULTIPLIER, CORTEX_WEIGHT_ALPHA, CORTEX_PROMOTE_WEIGHT, CORTEX_PROMOTE_USES, CORTEX_BUMP_BOOST, CORTEX_WEIGHT_CAP, CORTEX_CORRECTION_WEIGHT, CORTEX_MANUAL_WEIGHT, CORTEX_RAW_RETENTION_DAYS, CORTEX_UNPROCESSED_BATCH, CORTEX_RECALL_TOKEN_BUDGET, CORTEX_OBSERVE_THRESHOLD, CORTEX_OBSERVE_BLOCK_MULT, CORTEX_REFLECT_THRESHOLD, CORTEX_INJECT_MIN_WEIGHT;
 var init_config = __esm(() => {
   CORTEX_ANTHROPIC_MODEL = envStr("APSOLUT_CORTEX_ANTHROPIC_MODEL", "claude-haiku-4-5-20251001");
@@ -824,15 +827,85 @@ var init_db = __esm(() => {
   ]);
 });
 
+// src/launch.ts
+import { execFileSync as execFileSync2, spawn } from "child_process";
+import { existsSync as existsSync9, readFileSync as readFileSync5 } from "fs";
+import { delimiter, join as join6 } from "path";
+function keyFromEnvText(text) {
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:export\s+)?APSOLUT_CORTEX_ANTHROPIC_API_KEY\s*=\s*(.*?)\s*$/);
+    if (!match)
+      continue;
+    const quoted = match[1].match(/^(["'])(.*?)\1/);
+    const value = quoted ? quoted[2] : match[1].replace(/\s+#.*$/, "");
+    return value || undefined;
+  }
+  return;
+}
+function resolveKey(envFiles) {
+  let value = process.env[KEY_VAR]?.trim();
+  for (const file of envFiles) {
+    if (value)
+      break;
+    if (existsSync9(file))
+      value = keyFromEnvText(readFileSync5(file, "utf-8"));
+  }
+  if (!value) {
+    throw new Error(`no ${KEY_VAR} found. Set it, or a 1Password op:// reference, in ${envFiles[0]}`);
+  }
+  if (!value.startsWith("op://"))
+    return value;
+  try {
+    return execFileSync2("op", ["read", "--no-newline", value], {
+      encoding: "utf-8",
+      stdio: ["inherit", "pipe", "inherit"]
+    }).trim();
+  } catch (e) {
+    const missing = e.code === "ENOENT";
+    throw new Error(missing ? "the 1Password CLI (`op`) is not installed or not on PATH" : `1Password could not read ${value}`);
+  }
+}
+function findClaude() {
+  if (process.platform !== "win32")
+    return "claude";
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+  for (const name of ["claude.exe", "claude.cmd"]) {
+    for (const dir of dirs)
+      if (existsSync9(join6(dir, name)))
+        return join6(dir, name);
+  }
+  throw new Error("`claude` is not on PATH");
+}
+function launchClaude(args, envFiles) {
+  const claude = findClaude();
+  const viaShell = claude.endsWith(".cmd");
+  if (viaShell && args.some((a) => /["%\r\n]/.test(a))) {
+    throw new Error('arguments containing " or % cannot be passed to claude.cmd; type them inside Claude Code instead');
+  }
+  const env = { ...process.env, [KEY_VAR]: resolveKey(envFiles) };
+  return new Promise((resolve, reject) => {
+    const child = viaShell ? spawn([claude, ...args].map((a) => `"${a}"`).join(" "), { stdio: "inherit", env, shell: true }) : spawn(claude, args, { stdio: "inherit", env });
+    const ignore = () => {};
+    process.on("SIGINT", ignore);
+    child.on("error", reject);
+    child.on("close", (code) => {
+      process.off("SIGINT", ignore);
+      resolve(code ?? 1);
+    });
+  });
+}
+var KEY_VAR = "APSOLUT_CORTEX_ANTHROPIC_API_KEY";
+var init_launch = () => {};
+
 // src/cli.ts
 import {
-  existsSync as existsSync9,
+  existsSync as existsSync10,
   mkdirSync as mkdirSync7,
-  readFileSync as readFileSync5,
+  readFileSync as readFileSync6,
   rmSync,
   writeFileSync as writeFileSync5
 } from "fs";
-import { join as join6, resolve, dirname as dirname4, sep } from "path";
+import { join as join7, resolve, dirname as dirname4, sep } from "path";
 import { homedir as homedir4 } from "os";
 import { fileURLToPath, pathToFileURL } from "url";
 
@@ -1833,15 +1906,15 @@ var __filename2 = fileURLToPath(import.meta.url);
 var __dirname2 = dirname4(__filename2);
 var PACKAGE_ROOT = resolve(__dirname2, "..");
 var IS_DIST = __dirname2.endsWith("dist") || __dirname2.includes(`${sep}dist${sep}`);
-var PKG_VERSION = JSON.parse(readFileSync5(join6(PACKAGE_ROOT, "package.json"), "utf-8")).version;
+var PKG_VERSION = JSON.parse(readFileSync6(join7(PACKAGE_ROOT, "package.json"), "utf-8")).version;
 var PROJECT_ROOT = process.cwd();
-var CLAUDE_SETTINGS = join6(homedir4(), ".claude", "settings.json");
-var MCP_JSON = join6(PROJECT_ROOT, ".mcp.json");
-var PROJECT_APSOLUT = join6(PROJECT_ROOT, ".apsolut-cortex");
-var PROJECT_CONFIG = join6(PROJECT_APSOLUT, "project.json");
-var PROJECT_CLAUDE_DIR = join6(PROJECT_ROOT, ".claude");
-var PROJECT_SETTINGS_LOCAL = join6(PROJECT_CLAUDE_DIR, "settings.local.json");
-var PROJECT_SETTINGS = join6(PROJECT_CLAUDE_DIR, "settings.json");
+var CLAUDE_SETTINGS = join7(homedir4(), ".claude", "settings.json");
+var MCP_JSON = join7(PROJECT_ROOT, ".mcp.json");
+var PROJECT_APSOLUT = join7(PROJECT_ROOT, ".apsolut-cortex");
+var PROJECT_CONFIG = join7(PROJECT_APSOLUT, "project.json");
+var PROJECT_CLAUDE_DIR = join7(PROJECT_ROOT, ".claude");
+var PROJECT_SETTINGS_LOCAL = join7(PROJECT_CLAUDE_DIR, "settings.local.json");
+var PROJECT_SETTINGS = join7(PROJECT_CLAUDE_DIR, "settings.json");
 var cmd = process.argv[2];
 switch (cmd) {
   case "init":
@@ -1858,6 +1931,9 @@ switch (cmd) {
     break;
   case "export":
     await exportCmd();
+    break;
+  case "claude":
+    await claudeCmd(process.argv.slice(3));
     break;
   case "promote":
     await promoteCmd(process.argv[3]);
@@ -1938,6 +2014,7 @@ switch (cmd) {
   │  Commands:                                       │
   │    init        Set up memory for a project       │
   │    status      Show memory stats                 │
+  │    claude      Start Claude Code with your key   │
   │    migrate     Apply pending schema migrations   │
   │    correct     Flag last retrieval as a miss     │
   │    export      Export memories to Obsidian vault │
@@ -1963,8 +2040,8 @@ switch (cmd) {
 `);
 }
 async function runHook(name) {
-  const hookPath = IS_DIST ? join6(PACKAGE_ROOT, "scripts", `${name}.js`) : join6(__dirname2, "hooks", `${name}.ts`);
-  if (!existsSync9(hookPath)) {
+  const hookPath = IS_DIST ? join7(PACKAGE_ROOT, "scripts", `${name}.js`) : join7(__dirname2, "hooks", `${name}.ts`);
+  if (!existsSync10(hookPath)) {
     process.stderr.write(`[apsolut-cortex] hook not found: ${hookPath}
 `);
     process.exit(0);
@@ -1975,13 +2052,13 @@ async function init() {
   console.log(`
 [apsolut-cortex] init
 `);
-  if (!existsSync9(PROJECT_APSOLUT)) {
+  if (!existsSync10(PROJECT_APSOLUT)) {
     mkdirSync7(PROJECT_APSOLUT, { recursive: true });
   }
   let projectId;
   let projectName;
-  if (existsSync9(PROJECT_CONFIG)) {
-    const existing = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+  if (existsSync10(PROJECT_CONFIG)) {
+    const existing = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
     projectId = existing.id;
     projectName = existing.name;
     console.log(`[apsolut-cortex] ✓ Project already initialised: ${projectName}`);
@@ -1999,13 +2076,13 @@ async function init() {
   }
   registerProject(projectId, projectName, PROJECT_ROOT);
   console.log(`[apsolut-cortex] ✓ Registered in ~/.apsolut-cortex/registry.json`);
-  const mcpServerPath = IS_DIST ? join6(__dirname2, "mcp", "server.js") : join6(__dirname2, "mcp", "server.ts");
+  const mcpServerPath = IS_DIST ? join7(__dirname2, "mcp", "server.js") : join7(__dirname2, "mcp", "server.ts");
   const mcpCommand = IS_DIST ? "node" : "bun";
   const mcpArgs = [mcpServerPath];
   let mcp = {};
-  if (existsSync9(MCP_JSON)) {
+  if (existsSync10(MCP_JSON)) {
     try {
-      mcp = JSON.parse(readFileSync5(MCP_JSON, "utf-8"));
+      mcp = JSON.parse(readFileSync6(MCP_JSON, "utf-8"));
     } catch {}
   }
   const servers = mcp.mcpServers ?? {};
@@ -2017,7 +2094,7 @@ async function init() {
   mcp.mcpServers = servers;
   writeFileSync5(MCP_JSON, JSON.stringify(mcp, null, 2));
   console.log(`[apsolut-cortex] ✓ Written .mcp.json`);
-  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join6(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
+  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join7(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
   const hookEntries = buildHookEntries(hookCmd);
   const written = writeHooks(PROJECT_SETTINGS_LOCAL, hookEntries);
   if (written === null) {
@@ -2033,39 +2110,39 @@ async function init() {
     console.log(`[apsolut-cortex]   (hooks are per-project now — other projects are no longer affected)`);
   }
   const SKILL_NAMES = ["apsolut-recall", "apsolut-store", "apsolut-status", "apsolut-forget"];
-  const skillsSource = join6(PACKAGE_ROOT, "skills");
-  const skillsTarget = join6(homedir4(), ".claude", "skills");
-  if (!existsSync9(skillsTarget))
+  const skillsSource = join7(PACKAGE_ROOT, "skills");
+  const skillsTarget = join7(homedir4(), ".claude", "skills");
+  if (!existsSync10(skillsTarget))
     mkdirSync7(skillsTarget, { recursive: true });
   const OLD_SKILL_NAMES = ["remember", "store", "status", "forget"];
   for (const old of OLD_SKILL_NAMES) {
-    const oldSkill = join6(skillsTarget, old, "SKILL.md");
-    if (existsSync9(oldSkill)) {
-      const content = readFileSync5(oldSkill, "utf-8");
+    const oldSkill = join7(skillsTarget, old, "SKILL.md");
+    if (existsSync10(oldSkill)) {
+      const content = readFileSync6(oldSkill, "utf-8");
       if (content.includes("memory_")) {
-        rmSync(join6(skillsTarget, old), { recursive: true, force: true });
+        rmSync(join7(skillsTarget, old), { recursive: true, force: true });
       }
     }
   }
   let skillsCopied = 0;
   for (const name of SKILL_NAMES) {
-    const src = join6(skillsSource, name, "SKILL.md");
-    const destDir = join6(skillsTarget, name);
-    const dest = join6(destDir, "SKILL.md");
-    if (!existsSync9(src))
+    const src = join7(skillsSource, name, "SKILL.md");
+    const destDir = join7(skillsTarget, name);
+    const dest = join7(destDir, "SKILL.md");
+    if (!existsSync10(src))
       continue;
-    const srcContent = readFileSync5(src, "utf-8");
-    if (existsSync9(dest) && readFileSync5(dest, "utf-8") === srcContent)
+    const srcContent = readFileSync6(src, "utf-8");
+    if (existsSync10(dest) && readFileSync6(dest, "utf-8") === srcContent)
       continue;
-    if (!existsSync9(destDir))
+    if (!existsSync10(destDir))
       mkdirSync7(destDir, { recursive: true });
     writeFileSync5(dest, srcContent);
     skillsCopied++;
   }
   console.log(skillsCopied > 0 ? `[apsolut-cortex] ✓ Copied ${skillsCopied} skills to ~/.claude/skills/ (/${SKILL_NAMES.join(", /")})` : `[apsolut-cortex] ✓ Skills already installed`);
-  const gitignore = join6(PROJECT_ROOT, ".gitignore");
-  if (existsSync9(gitignore)) {
-    const content = readFileSync5(gitignore, "utf-8");
+  const gitignore = join7(PROJECT_ROOT, ".gitignore");
+  if (existsSync10(gitignore)) {
+    const content = readFileSync6(gitignore, "utf-8");
     if (!content.includes(".apsolut-cortex/")) {
       writeFileSync5(gitignore, content + `
 # apsolut-cortex
@@ -2101,7 +2178,7 @@ async function init() {
   ${d("──────────────────────────────────────────────────────────")}
 
   Restart Claude Code, then say ${y('"/apsolut-recall <topic>"')} to search.
-  compression: ANTHROPIC_API_KEY → ollama fallback → loud error
+  compression: Anthropic key → ollama fallback → loud error
 
 `;
   console.log(BANNER);
@@ -2123,9 +2200,9 @@ async function doctor() {
 [apsolut-cortex] doctor · v${PKG_VERSION}
 `);
   let project = null;
-  if (existsSync9(PROJECT_CONFIG)) {
+  if (existsSync10(PROJECT_CONFIG)) {
     try {
-      project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+      project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
     } catch {}
   }
   if (project?.id) {
@@ -2169,7 +2246,7 @@ async function doctor() {
     console.log(`${y("⚠")} No apsolut-cortex entry in .mcp.json — Claude has no memory_* tools here.`);
     console.log(`    Fix: apsolut-cortex init`);
   }
-  if (!existsSync9(DB_PATH)) {
+  if (!existsSync10(DB_PATH)) {
     console.log(`${y("⚠")} No database yet at ${DB_PATH} (created on first hook run).`);
   } else if (project?.id) {
     try {
@@ -2190,11 +2267,15 @@ async function doctor() {
     }
   }
   const breaker = getBreakerState();
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.log(`${y("⚠")} ANTHROPIC_API_KEY not set in this shell — compression falls back to Ollama.`);
+  const unresolved = process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY?.trim().startsWith("op://");
+  if (unresolved) {
+    console.log(`${y("⚠")} APSOLUT_CORTEX_ANTHROPIC_API_KEY is an unresolved 1Password reference — start Claude Code with \`apsolut-cortex claude\`.`);
+  }
+  if (!anthropicKey()) {
+    console.log(`${y("⚠")} No Anthropic API key in this shell — compression falls back to Ollama.`);
     console.log(`    Hooks inherit Claude Code's environment, not your shell profile.`);
   } else {
-    console.log(`${g("✓")} ANTHROPIC_API_KEY present (Haiku compression available)`);
+    console.log(`${g("✓")} Anthropic API key present (Haiku compression available)`);
   }
   if (breaker.failures > 0) {
     const mins = Math.round((Date.now() - breaker.lastFailure) / 60000);
@@ -2204,7 +2285,7 @@ async function doctor() {
       console.log(`    Fixed the provider already? Clear it: apsolut-cortex db reset-breaker`);
     }
   }
-  if (existsSync9(DB_PATH) && project?.id) {
+  if (existsSync10(DB_PATH) && project?.id) {
     try {
       const db = await getDb();
       const missing = await countMemoriesMissingEmbedding(db, project.id);
@@ -2269,11 +2350,11 @@ async function doctor() {
   console.log("");
 }
 async function status() {
-  if (!existsSync9(PROJECT_CONFIG)) {
+  if (!existsSync10(PROJECT_CONFIG)) {
     console.log("[apsolut-cortex] No project found. Run: apsolut-cortex init");
     process.exit(1);
   }
-  const project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+  const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
   const db = await getDb();
   const totalResult = await db.execute({
     sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL",
@@ -2393,6 +2474,18 @@ async function correctCmd(args) {
     console.log(`[apsolut-cortex]   (pass --with "<correct answer>" to also store the fix as a new memory)`);
   }
 }
+async function claudeCmd(args) {
+  await Promise.resolve().then(() => init_launch());
+  try {
+    process.exitCode = await launchClaude(args, [
+      join7(CORTEX_DIR, ".env.local"),
+      join7(PACKAGE_ROOT, ".env.local")
+    ]);
+  } catch (e) {
+    console.error(`[apsolut-cortex] ${e instanceof Error ? e.message : e}`);
+    process.exitCode = 1;
+  }
+}
 async function promoteCmd(id) {
   if (!id) {
     console.log("[apsolut-cortex] usage: apsolut-cortex promote <memory-id>");
@@ -2430,11 +2523,11 @@ async function demoteCmd(id) {
 async function reinstateCmd(id) {
   const db = await getDb();
   if (!id) {
-    if (!existsSync9(PROJECT_CONFIG)) {
+    if (!existsSync10(PROJECT_CONFIG)) {
       console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init");
       return;
     }
-    const project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+    const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
     const replaced = await listReplaced(db, project.id);
     console.log(`[apsolut-cortex] ${replaced.length} replaced memories in ${project.name}. Bring one back with: apsolut-cortex reinstate <memory-id>`);
     for (const r of replaced) {
@@ -2481,12 +2574,12 @@ async function grepCmd(args) {
     console.log("[apsolut-cortex] usage: apsolut-cortex grep <pattern>");
     return;
   }
-  if (!existsSync9(PROJECT_CONFIG)) {
+  if (!existsSync10(PROJECT_CONFIG)) {
     console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init");
     process.exitCode = 1;
     return;
   }
-  const project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+  const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
   const db = await getDb();
   const hits = await grepMemories(db, project.id, pattern, 50);
   if (hits.length === 0) {
@@ -2556,10 +2649,10 @@ async function installHooksCmd(args) {
   if (!IS_DIST && !args.includes("--force")) {
     console.log(`[apsolut-cortex] install-hooks is intended for npm-installed users.`);
     console.log(`[apsolut-cortex] In dev mode, run with --force to wire hooks that point at`);
-    console.log(`[apsolut-cortex] this working copy (${join6(__dirname2, "cli.ts")}).`);
+    console.log(`[apsolut-cortex] this working copy (${join7(__dirname2, "cli.ts")}).`);
     return;
   }
-  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join6(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
+  const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join7(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
   const target = global ? CLAUDE_SETTINGS : PROJECT_SETTINGS_LOCAL;
   const entries = buildHookEntries(hookCmd);
   const written = writeHooks(target, entries);
@@ -2581,7 +2674,7 @@ async function installHooksCmd(args) {
   console.log(`[apsolut-cortex]   Restart any open Claude Code session for the new hooks to apply.`);
 }
 async function exportCmd() {
-  if (!existsSync9(DB_PATH)) {
+  if (!existsSync10(DB_PATH)) {
     console.log(`[apsolut-cortex] No database at ${DB_PATH} — nothing to export yet.`);
     process.exitCode = 1;
     return;
@@ -2595,7 +2688,7 @@ async function exportCmd() {
   console.log(`[apsolut-cortex]   Open ${OBSIDIAN_DIR} as an Obsidian vault to browse.`);
 }
 async function backupCmd() {
-  if (!existsSync9(DB_PATH)) {
+  if (!existsSync10(DB_PATH)) {
     console.log(`[apsolut-cortex] No database at ${DB_PATH} — nothing to back up yet.`);
     process.exitCode = 1;
     return;
@@ -2631,7 +2724,7 @@ async function restoreCmd(target, args) {
 [apsolut-cortex] Restore one with: apsolut-cortex restore <path> --yes`);
     return;
   }
-  if (!existsSync9(target)) {
+  if (!existsSync10(target)) {
     console.log(`[apsolut-cortex] Snapshot not found: ${target}`);
     console.log(`[apsolut-cortex] Run \`apsolut-cortex restore\` with no arguments to list snapshots.`);
     process.exitCode = 1;
@@ -2658,9 +2751,9 @@ async function restoreCmd(target, args) {
 async function reembedCmd(args) {
   const allProjects = args.includes("--all");
   let project = null;
-  if (existsSync9(PROJECT_CONFIG)) {
+  if (existsSync10(PROJECT_CONFIG)) {
     try {
-      project = JSON.parse(readFileSync5(PROJECT_CONFIG, "utf-8"));
+      project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
     } catch {}
   }
   if (!allProjects && !project?.id) {
@@ -2783,8 +2876,8 @@ async function evalCmd(subcommand) {
     console.log("    bun run src/cli.ts eval run");
     return;
   }
-  const evalsRoot = join6(PACKAGE_ROOT, "evals");
-  const runnerModule = pathToFileURL(join6(evalsRoot, "runner.ts")).href;
+  const evalsRoot = join7(PACKAGE_ROOT, "evals");
+  const runnerModule = pathToFileURL(join7(evalsRoot, "runner.ts")).href;
   const {
     runEvals,
     formatResult,
@@ -2822,9 +2915,9 @@ async function evalCmd(subcommand) {
   }
 }
 function uninstall() {
-  if (existsSync9(MCP_JSON)) {
+  if (existsSync10(MCP_JSON)) {
     try {
-      const mcp = JSON.parse(readFileSync5(MCP_JSON, "utf-8"));
+      const mcp = JSON.parse(readFileSync6(MCP_JSON, "utf-8"));
       if (mcp.mcpServers?.["apsolut-cortex"]) {
         delete mcp.mcpServers["apsolut-cortex"];
         writeFileSync5(MCP_JSON, JSON.stringify(mcp, null, 2));
@@ -2843,14 +2936,14 @@ function uninstall() {
     }
   }
   const SKILL_NAMES = ["apsolut-recall", "apsolut-store", "apsolut-status", "apsolut-forget", "remember", "store", "status", "forget"];
-  const skillsDir = join6(homedir4(), ".claude", "skills");
+  const skillsDir = join7(homedir4(), ".claude", "skills");
   let skillsRemoved = 0;
   for (const name of SKILL_NAMES) {
-    const skillFile = join6(skillsDir, name, "SKILL.md");
-    if (existsSync9(skillFile)) {
-      const content = readFileSync5(skillFile, "utf-8");
+    const skillFile = join7(skillsDir, name, "SKILL.md");
+    if (existsSync10(skillFile)) {
+      const content = readFileSync6(skillFile, "utf-8");
       if (content.includes("memory_")) {
-        rmSync(join6(skillsDir, name), { recursive: true, force: true });
+        rmSync(join7(skillsDir, name), { recursive: true, force: true });
         skillsRemoved++;
       }
     }

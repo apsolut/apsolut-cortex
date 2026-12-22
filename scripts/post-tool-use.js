@@ -95,6 +95,9 @@ function envStr(key, fallback) {
   const val = process.env[key]?.trim();
   return val ? val : fallback;
 }
+function anthropicKey() {
+  return [process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY, process.env.ANTHROPIC_API_KEY].map((v) => v?.trim()).find((v) => v && !v.startsWith("op://"));
+}
 var CORTEX_ANTHROPIC_MODEL, CORTEX_OLLAMA_MODEL, CORTEX_DUPLICATE_THRESHOLD, CORTEX_RELATED_THRESHOLD, CORTEX_DECAY_DAYS, CORTEX_DECAY_OBSERVED, CORTEX_DECAY_VALIDATED, CORTEX_PRUNE_WEIGHT, CORTEX_RRF_K, CORTEX_MMR_LAMBDA, CORTEX_SEARCH_LIMIT_MAX, CORTEX_SEARCH_MULTIPLIER, CORTEX_WEIGHT_ALPHA, CORTEX_PROMOTE_WEIGHT, CORTEX_PROMOTE_USES, CORTEX_BUMP_BOOST, CORTEX_WEIGHT_CAP, CORTEX_CORRECTION_WEIGHT, CORTEX_MANUAL_WEIGHT, CORTEX_RAW_RETENTION_DAYS, CORTEX_UNPROCESSED_BATCH, CORTEX_RECALL_TOKEN_BUDGET, CORTEX_OBSERVE_THRESHOLD, CORTEX_OBSERVE_BLOCK_MULT, CORTEX_REFLECT_THRESHOLD, CORTEX_INJECT_MIN_WEIGHT;
 var init_config = __esm(() => {
   CORTEX_ANTHROPIC_MODEL = envStr("APSOLUT_CORTEX_ANTHROPIC_MODEL", "claude-haiku-4-5-20251001");
@@ -1196,7 +1199,7 @@ import { existsSync as existsSync3, readFileSync as readFileSync3, writeFileSync
 import { join as join3 } from "path";
 import { homedir as homedir3 } from "os";
 function providerConfigured() {
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.OLLAMA_HOST || process.env.APSOLUT_CORTEX_OLLAMA_MODEL);
+  return Boolean(anthropicKey() || process.env.OLLAMA_HOST || process.env.APSOLUT_CORTEX_OLLAMA_MODEL);
 }
 function readBreaker() {
   try {
@@ -1238,7 +1241,7 @@ ${obsText}`;
 }
 async function askAnthropic(system, prompt) {
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
-  const client = new Anthropic({ timeout: 30000, maxRetries: 1 });
+  const client = new Anthropic({ apiKey: anthropicKey(), timeout: 30000, maxRetries: 1 });
   const response = await client.messages.create({
     model: CORTEX_ANTHROPIC_MODEL,
     max_tokens: 1024,
@@ -1290,7 +1293,7 @@ NEWER: ${JSON.stringify(c.newer)}`).join(`
 
 `);
   try {
-    const ask = process.env.ANTHROPIC_API_KEY ? askAnthropic : askOllama;
+    const ask = anthropicKey() ? askAnthropic : askOllama;
     return parseReplaced(await ask(REPLACEMENT_PROMPT, prompt), candidates.length);
   } catch (e) {
     console.error(`[apsolut-cortex] replacement check skipped: ${e}`);
@@ -1338,7 +1341,7 @@ async function compressSession(observations, project) {
     console.error("[apsolut-cortex] Compression circuit breaker open — skipping (retries in ~1h). " + "If you just fixed the provider, run: apsolut-cortex db reset-breaker");
     return null;
   }
-  if (process.env.ANTHROPIC_API_KEY) {
+  if (anthropicKey()) {
     try {
       const result = parseResult(await askAnthropic(SYSTEM_PROMPT, sessionPrompt(observations, project)));
       resetBreaker();
@@ -1364,7 +1367,7 @@ async function compressSession(observations, project) {
       "║  Neither Anthropic API nor Ollama is available.             ║",
       "║                                                              ║",
       "║  To fix:                                                     ║",
-      "║  Option 1: Set ANTHROPIC_API_KEY in your environment         ║",
+      "║  Option 1: Set APSOLUT_CORTEX_ANTHROPIC_API_KEY              ║",
       "║  Option 2: Run Ollama locally (ollama serve)                 ║",
       "║            Default model: qwen2.5-coder:7b                  ║",
       "║  Custom model: APSOLUT_CORTEX_OLLAMA_MODEL=<model>           ║",
