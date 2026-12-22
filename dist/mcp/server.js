@@ -1,7 +1,5 @@
 #!/usr/bin/env bun
 // @bun
-import { createRequire } from "node:module";
-var __require = /* @__PURE__ */ createRequire(import.meta.url);
 
 // src/mcp/server.ts
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -37,7 +35,7 @@ var CORTEX_DECAY_OBSERVED = envNum("APSOLUT_CORTEX_DECAY_OBSERVED", 0.95);
 var CORTEX_DECAY_VALIDATED = envNum("APSOLUT_CORTEX_DECAY_VALIDATED", 0.98);
 var CORTEX_PRUNE_WEIGHT = envNum("APSOLUT_CORTEX_PRUNE_WEIGHT", 0.1);
 var CORTEX_RRF_K = envNum("APSOLUT_CORTEX_RRF_K", 60);
-var CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.7);
+var CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.9);
 var CORTEX_SEARCH_LIMIT_MAX = envNum("APSOLUT_CORTEX_SEARCH_LIMIT_MAX", 10);
 var CORTEX_SEARCH_MULTIPLIER = envNum("APSOLUT_CORTEX_SEARCH_MULTIPLIER", 2);
 var CORTEX_WEIGHT_ALPHA = envNum("APSOLUT_CORTEX_WEIGHT_ALPHA", 0.3);
@@ -53,6 +51,122 @@ var CORTEX_RECALL_TOKEN_BUDGET = envNum("APSOLUT_CORTEX_RECALL_TOKEN_BUDGET", 40
 var CORTEX_OBSERVE_THRESHOLD = envNum("APSOLUT_CORTEX_OBSERVE_THRESHOLD", 30000);
 var CORTEX_OBSERVE_BLOCK_MULT = envNum("APSOLUT_CORTEX_OBSERVE_BLOCK_MULT", 1.2);
 var CORTEX_REFLECT_THRESHOLD = envNum("APSOLUT_CORTEX_REFLECT_THRESHOLD", 40000);
+var CORTEX_INJECT_MIN_WEIGHT = envNum("APSOLUT_CORTEX_INJECT_MIN_WEIGHT", 0.5);
+
+// src/dedup.ts
+var NEGATIONS = new Set([
+  "no",
+  "not",
+  "never",
+  "cannot",
+  "without",
+  "avoid",
+  "stop",
+  "stopped",
+  "dont",
+  "doesnt",
+  "didnt",
+  "isnt",
+  "arent",
+  "wasnt",
+  "wont",
+  "cant",
+  "shouldnt",
+  "mustnt",
+  "neither",
+  "nor",
+  "longer"
+]);
+var OPPOSITES = [
+  ["enabled", "disabled"],
+  ["enable", "disable"],
+  ["on", "off"],
+  ["true", "false"],
+  ["allow", "deny"],
+  ["allowed", "forbidden"],
+  ["accepted", "rejected"],
+  ["accept", "reject"],
+  ["public", "private"],
+  ["required", "optional"],
+  ["include", "exclude"],
+  ["before", "after"],
+  ["synchronously", "asynchronously"],
+  ["sync", "async"]
+];
+var ORDERING = ["before", "after", "over", "than"];
+var FILLER = new Set([
+  "a",
+  "an",
+  "the",
+  "this",
+  "that",
+  "these",
+  "those",
+  "it",
+  "its",
+  "we",
+  "our",
+  "is",
+  "are",
+  "was",
+  "were",
+  "be",
+  "been",
+  "has",
+  "have",
+  "do",
+  "does",
+  "should",
+  "must",
+  "will",
+  "can",
+  "and",
+  "then",
+  "so",
+  "now",
+  "in",
+  "of",
+  "for",
+  "to",
+  "by",
+  "with",
+  "where",
+  "which",
+  "when",
+  "there",
+  "use",
+  "uses"
+]);
+function words(text) {
+  return text.toLowerCase().replace(/['’]/g, "").split(/[^\p{L}\p{N}_.\-/@]+/u).map((w) => w.replace(/^[.\-/]+|[.\-/]+$/g, "")).filter(Boolean);
+}
+function numbers(tokens) {
+  return [...new Set(tokens.filter((t) => /\d/.test(t)))].sort().join(" ");
+}
+function stem(word) {
+  return word.length > 4 ? word.replace(/(?:ies|ied|ing|es|ed|s|e|y)$/, "") : word.replace(/s$/, "");
+}
+function restatesSameFact(stored, incoming) {
+  const wa = words(stored);
+  const wb = words(incoming);
+  if (wa.join(" ") === wb.join(" "))
+    return true;
+  if (numbers(wa) !== numbers(wb))
+    return false;
+  const negations = (tokens) => tokens.filter((t) => NEGATIONS.has(t)).length;
+  if (negations(wa) !== negations(wb))
+    return false;
+  const sa = new Set(wa);
+  const sb = new Set(wb);
+  const flipped = OPPOSITES.some(([x, y]) => sa.has(x) && !sb.has(x) && sb.has(y) && !sa.has(y) || sa.has(y) && !sb.has(y) && sb.has(x) && !sa.has(x));
+  if (flipped)
+    return false;
+  const sameWords = [...wa].sort().join(" ") === [...wb].sort().join(" ");
+  if (sameWords && ORDERING.some((w) => sa.has(w)))
+    return false;
+  const known = new Set(wa.map(stem));
+  return wb.every((w) => FILLER.has(w) || known.has(stem(w)));
+}
 
 // src/migrations/001-initial-schema.ts
 var migration = {
@@ -352,13 +466,13 @@ async function releaseLock(client) {
 }
 
 // src/keyring.ts
-import { createRequire as createRequire2 } from "module";
+import { createRequire } from "module";
 var KEYRING_SERVICE = "apsolut-cortex";
 var KEYRING_ACCOUNT_DB_KEY = "db-encryption-key";
 var _EntryCtor = null;
 var _loadError = null;
 try {
-  const require2 = createRequire2(import.meta.url);
+  const require2 = createRequire(import.meta.url);
   _EntryCtor = require2("@napi-rs/keyring").Entry;
 } catch (e) {
   _loadError = e;
@@ -506,21 +620,22 @@ async function upsertProject(db, project) {
     args: [project.id, project.name, project.path ?? null, now]
   });
 }
-async function findDuplicate(db, projectId, embedding, threshold = CORTEX_DUPLICATE_THRESHOLD) {
+var DUPLICATE_CANDIDATES = 5;
+async function findDuplicate(db, projectId, embedding, content, threshold = CORTEX_DUPLICATE_THRESHOLD) {
   const maxDistance = 1 - threshold;
   const result = await db.execute({
-    sql: `SELECT id, weight, vector_distance_cos(embedding, vector(?)) as distance
+    sql: `SELECT id, weight, content, vector_distance_cos(embedding, vector(?)) as distance
           FROM memories
           WHERE project_id = ? AND embedding IS NOT NULL
-          ORDER BY distance LIMIT 1`,
-    args: [vecToSql(embedding), projectId]
+          ORDER BY distance LIMIT ?`,
+    args: [vecToSql(embedding), projectId, DUPLICATE_CANDIDATES]
   });
-  if (result.rows.length === 0)
-    return null;
-  const row = result.rows[0];
-  const distance = row.distance;
-  if (distance <= maxDistance) {
-    return { id: row.id, weight: row.weight };
+  for (const row of result.rows) {
+    if (row.distance > maxDistance)
+      break;
+    if (restatesSameFact(row.content, content)) {
+      return { id: row.id, weight: row.weight };
+    }
   }
   return null;
 }
@@ -626,20 +741,6 @@ async function getMemoryWithRange(db, memoryId, projectId) {
   const rawMessages = await getRawRange(db, memory.source_session_id, memory.source_start_msg_idx, memory.source_end_msg_idx);
   return { memory, rawMessages };
 }
-async function searchBM25(db, projectId, query, limit) {
-  const tokens = query.split(/\s+/).filter((t) => t.length > 0);
-  if (tokens.length === 0)
-    return [];
-  const escaped = tokens.map((t) => `"${t.replace(/"/g, '""')}"`).join(" OR ");
-  const result = await db.execute({
-    sql: `SELECT m.* FROM memories_fts
-          JOIN memories m ON m.rowid = memories_fts.rowid
-          WHERE memories_fts MATCH ? AND m.project_id = ?
-          ORDER BY bm25(memories_fts) LIMIT ?`,
-    args: [escaped, projectId, limit]
-  });
-  return result.rows.map(rowToMemory);
-}
 var GREP_STOP_WORDS = new Set([
   "a",
   "an",
@@ -680,103 +781,31 @@ var GREP_STOP_WORDS = new Set([
   "with",
   "you"
 ]);
-async function searchVector(db, projectId, queryEmb, limit) {
-  const result = await db.execute({
-    sql: `SELECT *, vector_distance_cos(embedding, vector(?)) as distance
-          FROM memories
-          WHERE project_id = ? AND embedding IS NOT NULL
-          ORDER BY distance LIMIT ?`,
-    args: [vecToSql(queryEmb), projectId, limit]
-  });
-  return result.rows.map((r) => ({
-    ...rowToMemory(r),
-    similarity: 1 - r.distance
-  }));
-}
-function cosineSimilarity(a, b) {
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0;i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  const d = Math.sqrt(na) * Math.sqrt(nb);
-  return d === 0 ? 0 : dot / d;
-}
-function mergeRRF(list1, list2, limit, allItems) {
-  const k = CORTEX_RRF_K;
-  const scores = new Map;
-  list1.forEach((r, i) => scores.set(r.id, (scores.get(r.id) ?? 0) + 1 / (i + k)));
-  list2.forEach((r, i) => scores.set(r.id, (scores.get(r.id) ?? 0) + 1 / (i + k)));
-  const ordered = [...scores.entries()].sort(([, a], [, b]) => b - a);
-  const best = ordered[0]?.[1] ?? 0;
-  const out = [];
-  for (const [id, score] of ordered.slice(0, limit)) {
-    const item = allItems.get(id);
-    if (!item)
-      continue;
-    out.push({ ...item, rrf: best > 0 ? score / best : 0 });
-  }
-  return out;
-}
-function applyMMR(candidates, queryEmb, limit, lambda = CORTEX_MMR_LAMBDA) {
-  if (candidates.length <= limit)
-    return candidates.slice(0, limit);
-  const selected = [];
-  const remaining = [...candidates];
-  const embOf = (m) => m.embedding ? new Float32Array(m.embedding) : null;
-  const relevanceOf = (cand) => {
-    if (typeof cand.rrf === "number")
-      return cand.rrf;
-    if (typeof cand.similarity === "number")
-      return cand.similarity;
-    const e = embOf(cand);
-    return queryEmb && e ? cosineSimilarity(queryEmb, e) : 0;
-  };
-  while (selected.length < limit && remaining.length > 0) {
-    let bestIdx = 0;
-    let bestScore = -Infinity;
-    for (let i = 0;i < remaining.length; i++) {
-      const cand = remaining[i];
-      const candEmb = embOf(cand);
-      const relevance = relevanceOf(cand);
-      const maxSim = candEmb ? selected.reduce((max, s) => {
-        const se = embOf(s);
-        if (!se)
-          return max;
-        return Math.max(max, cosineSimilarity(candEmb, se));
-      }, 0) : 0;
-      const score = lambda * relevance - (1 - lambda) * maxSim;
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = i;
-      }
-    }
-    selected.push(remaining[bestIdx]);
-    remaining.splice(bestIdx, 1);
-  }
-  return selected;
-}
+var RATING_TARGET = { 0: 0, 1: 0.3333333333333333, 2: 1.2, 3: 2 };
 async function updateWeight(db, id, score, projectId) {
+  const blended = "(?1 * ?2 + (1 - ?1) * weight)";
+  const next = score >= 2 ? `MAX(weight, ${blended})` : blended;
   const result = await db.execute({
     sql: `UPDATE memories
-             SET weight     = ?1 * (?2 / 3.0) + (1 - ?1) * weight,
+             SET weight     = ${next},
                  used_count = used_count + 1,
                  last_used  = ?3,
                  trust      = CASE
                    WHEN trust = 'observed'
-                        AND (?1 * (?2 / 3.0) + (1 - ?1) * weight > ?4
+                        AND ?8 > 0
+                        AND ((${next} > ?4 AND used_count + 1 >= 2)
                              OR used_count + 1 >= ?5)
                    THEN 'validated' ELSE trust END
            WHERE id = ?6 AND (?7 IS NULL OR project_id = ?7)`,
     args: [
       CORTEX_WEIGHT_ALPHA,
-      score,
+      RATING_TARGET[score],
       Date.now(),
       CORTEX_PROMOTE_WEIGHT,
       CORTEX_PROMOTE_USES,
       id,
-      projectId ?? null
+      projectId ?? null,
+      score
     ]
   });
   return result.rowsAffected > 0;
@@ -908,7 +937,7 @@ var CORTEX_DECAY_OBSERVED2 = envNum2("APSOLUT_CORTEX_DECAY_OBSERVED", 0.95);
 var CORTEX_DECAY_VALIDATED2 = envNum2("APSOLUT_CORTEX_DECAY_VALIDATED", 0.98);
 var CORTEX_PRUNE_WEIGHT2 = envNum2("APSOLUT_CORTEX_PRUNE_WEIGHT", 0.1);
 var CORTEX_RRF_K2 = envNum2("APSOLUT_CORTEX_RRF_K", 60);
-var CORTEX_MMR_LAMBDA2 = envNum2("APSOLUT_CORTEX_MMR_LAMBDA", 0.7);
+var CORTEX_MMR_LAMBDA2 = envNum2("APSOLUT_CORTEX_MMR_LAMBDA", 0.9);
 var CORTEX_SEARCH_LIMIT_MAX2 = envNum2("APSOLUT_CORTEX_SEARCH_LIMIT_MAX", 10);
 var CORTEX_SEARCH_MULTIPLIER2 = envNum2("APSOLUT_CORTEX_SEARCH_MULTIPLIER", 2);
 var CORTEX_WEIGHT_ALPHA2 = envNum2("APSOLUT_CORTEX_WEIGHT_ALPHA", 0.3);
@@ -924,6 +953,210 @@ var CORTEX_RECALL_TOKEN_BUDGET2 = envNum2("APSOLUT_CORTEX_RECALL_TOKEN_BUDGET", 
 var CORTEX_OBSERVE_THRESHOLD2 = envNum2("APSOLUT_CORTEX_OBSERVE_THRESHOLD", 30000);
 var CORTEX_OBSERVE_BLOCK_MULT2 = envNum2("APSOLUT_CORTEX_OBSERVE_BLOCK_MULT", 1.2);
 var CORTEX_REFLECT_THRESHOLD2 = envNum2("APSOLUT_CORTEX_REFLECT_THRESHOLD", 40000);
+var CORTEX_INJECT_MIN_WEIGHT2 = envNum2("APSOLUT_CORTEX_INJECT_MIN_WEIGHT", 0.5);
+// src/db.ts
+function vecToSql2(arr) {
+  return JSON.stringify(Array.from(arr));
+}
+function rowToMemory2(r) {
+  return {
+    id: r.id,
+    project_id: r.project_id,
+    tier: r.tier,
+    category: r.category,
+    trust: r.trust,
+    content: r.content,
+    context: r.context,
+    source: r.source,
+    embedding: r.embedding,
+    weight: r.weight,
+    used_count: r.used_count,
+    last_used: r.last_used,
+    created_at: r.created_at,
+    session_id: r.session_id,
+    flagged: r.flagged,
+    flag_reason: r.flag_reason,
+    source_session_id: r.source_session_id ?? null,
+    source_start_msg_idx: r.source_start_msg_idx ?? null,
+    source_end_msg_idx: r.source_end_msg_idx ?? null
+  };
+}
+async function searchBM25(db, projectId, query, limit) {
+  const tokens = query.split(/\s+/).filter((t) => t.length > 0);
+  if (tokens.length === 0)
+    return [];
+  const escaped = tokens.map((t) => `"${t.replace(/"/g, '""')}"`).join(" OR ");
+  const result = await db.execute({
+    sql: `SELECT m.* FROM memories_fts
+          JOIN memories m ON m.rowid = memories_fts.rowid
+          WHERE memories_fts MATCH ? AND m.project_id = ?
+          ORDER BY bm25(memories_fts) LIMIT ?`,
+    args: [escaped, projectId, limit]
+  });
+  return result.rows.map(rowToMemory2);
+}
+var GREP_STOP_WORDS2 = new Set([
+  "a",
+  "an",
+  "and",
+  "are",
+  "as",
+  "at",
+  "be",
+  "but",
+  "by",
+  "do",
+  "does",
+  "for",
+  "from",
+  "have",
+  "how",
+  "i",
+  "in",
+  "is",
+  "it",
+  "of",
+  "on",
+  "or",
+  "our",
+  "such",
+  "that",
+  "the",
+  "this",
+  "to",
+  "use",
+  "was",
+  "we",
+  "what",
+  "when",
+  "where",
+  "which",
+  "why",
+  "with",
+  "you"
+]);
+async function searchVector(db, projectId, queryEmb, limit) {
+  const result = await db.execute({
+    sql: `SELECT *, vector_distance_cos(embedding, vector(?)) as distance
+          FROM memories
+          WHERE project_id = ? AND embedding IS NOT NULL
+          ORDER BY distance LIMIT ?`,
+    args: [vecToSql2(queryEmb), projectId, limit]
+  });
+  return result.rows.map((r) => ({
+    ...rowToMemory2(r),
+    similarity: 1 - r.distance
+  }));
+}
+function cosineSimilarity(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0;i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  const d = Math.sqrt(na) * Math.sqrt(nb);
+  return d === 0 ? 0 : dot / d;
+}
+function mergeRRF(list1, list2, limit, allItems) {
+  const k = CORTEX_RRF_K;
+  const scores = new Map;
+  list1.forEach((r, i) => scores.set(r.id, (scores.get(r.id) ?? 0) + 1 / (i + k)));
+  list2.forEach((r, i) => scores.set(r.id, (scores.get(r.id) ?? 0) + 1 / (i + k)));
+  const ordered = [...scores.entries()].sort(([, a], [, b]) => b - a);
+  const best = ordered[0]?.[1] ?? 0;
+  const out = [];
+  for (const [id, score] of ordered.slice(0, limit)) {
+    const item = allItems.get(id);
+    if (!item)
+      continue;
+    out.push({ ...item, rrf: best > 0 ? score / best : 0 });
+  }
+  return out;
+}
+function applyMMR(candidates, queryEmb, limit, lambda = CORTEX_MMR_LAMBDA) {
+  if (candidates.length <= limit)
+    return candidates.slice(0, limit);
+  const selected = [];
+  const remaining = [...candidates];
+  const embOf = (m) => m.embedding ? new Float32Array(m.embedding) : null;
+  const relevanceOf = (cand) => {
+    if (typeof cand.rrf === "number")
+      return cand.rrf;
+    if (typeof cand.similarity === "number")
+      return cand.similarity;
+    const e = embOf(cand);
+    return queryEmb && e ? cosineSimilarity(queryEmb, e) : 0;
+  };
+  while (selected.length < limit && remaining.length > 0) {
+    let bestIdx = 0;
+    let bestScore = -Infinity;
+    for (let i = 0;i < remaining.length; i++) {
+      const cand = remaining[i];
+      const candEmb = embOf(cand);
+      const relevance = relevanceOf(cand);
+      const maxSim = candEmb ? selected.reduce((max, s) => {
+        const se = embOf(s);
+        if (!se)
+          return max;
+        return Math.max(max, cosineSimilarity(candEmb, se));
+      }, 0) : 0;
+      const score = lambda * relevance - (1 - lambda) * maxSim;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    selected.push(remaining[bestIdx]);
+    remaining.splice(bestIdx, 1);
+  }
+  return selected;
+}
+
+// src/embed.ts
+var _embedder2 = null;
+async function getEmbedder2() {
+  if (_embedder2)
+    return _embedder2;
+  const { pipeline, env } = await import("@huggingface/transformers");
+  env.cacheDir = MODELS_DIR;
+  env.allowRemoteModels = true;
+  _embedder2 = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
+  return _embedder2;
+}
+async function embed2(text) {
+  const e = await getEmbedder2();
+  const out = await e(text, { pooling: "mean", normalize: true });
+  return out.data;
+}
+
+// src/retrieval.ts
+async function hybridSearch(db, projectId, query, limit) {
+  const fetchCount = limit * CORTEX_SEARCH_MULTIPLIER;
+  const bm25 = await searchBM25(db, projectId, query, fetchCount);
+  let vectorResults = [];
+  let queryEmb = null;
+  try {
+    queryEmb = await embed2(query);
+    vectorResults = await searchVector(db, projectId, queryEmb, fetchCount);
+  } catch (e) {
+    console.error(`[apsolut-cortex] search embedding failed, falling back to BM25: ${e}`);
+  }
+  const ranks = new Map;
+  bm25.forEach((m, i) => {
+    ranks.set(m.id, { bm25_rank: i + 1, vector_rank: null });
+  });
+  vectorResults.forEach((m, i) => {
+    const cur = ranks.get(m.id) ?? { bm25_rank: null, vector_rank: null };
+    cur.vector_rank = i + 1;
+    ranks.set(m.id, cur);
+  });
+  const allItems = new Map;
+  bm25.forEach((m) => allItems.set(m.id, m));
+  vectorResults.forEach((m) => allItems.set(m.id, m));
+  const merged = mergeRRF(bm25, vectorResults, fetchCount, allItems);
+  return { results: applyMMR(merged, queryEmb, limit), ranks };
+}
 
 // src/logs.ts
 import { appendFileSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync, renameSync, statSync, unlinkSync } from "fs";
@@ -965,49 +1198,6 @@ function logRetrieval(entry) {
 
 // src/registry.ts
 import { existsSync as existsSync3, mkdirSync as mkdirSync3, readFileSync as readFileSync2, writeFileSync, renameSync as renameSync2 } from "fs";
-// src/db.ts
-var GREP_STOP_WORDS2 = new Set([
-  "a",
-  "an",
-  "and",
-  "are",
-  "as",
-  "at",
-  "be",
-  "but",
-  "by",
-  "do",
-  "does",
-  "for",
-  "from",
-  "have",
-  "how",
-  "i",
-  "in",
-  "is",
-  "it",
-  "of",
-  "on",
-  "or",
-  "our",
-  "such",
-  "that",
-  "the",
-  "this",
-  "to",
-  "use",
-  "was",
-  "we",
-  "what",
-  "when",
-  "where",
-  "which",
-  "why",
-  "with",
-  "you"
-]);
-
-// src/registry.ts
 function readRegistry() {
   if (!existsSync3(REGISTRY_PATH))
     return { projects: {} };
@@ -1063,32 +1253,6 @@ function requireProject() {
   if (!project?.id)
     throw new Error("No project found. Run: apsolut-cortex init");
   return project;
-}
-async function hybridSearch(projectId, query, limit) {
-  const fetchCount = limit * CORTEX_SEARCH_MULTIPLIER2;
-  const bm25 = await searchBM25(db, projectId, query, fetchCount);
-  let vectorResults = [];
-  let queryEmb = null;
-  try {
-    queryEmb = await embed(query);
-    vectorResults = await searchVector(db, projectId, queryEmb, fetchCount);
-  } catch (e) {
-    console.error(`[apsolut-cortex] search embedding failed, falling back to BM25: ${e}`);
-  }
-  const ranks = new Map;
-  bm25.forEach((m, i) => {
-    ranks.set(m.id, { bm25_rank: i + 1, vector_rank: null });
-  });
-  vectorResults.forEach((m, i) => {
-    const cur = ranks.get(m.id) ?? { bm25_rank: null, vector_rank: null };
-    cur.vector_rank = i + 1;
-    ranks.set(m.id, cur);
-  });
-  const allItems = new Map;
-  bm25.forEach((m) => allItems.set(m.id, m));
-  vectorResults.forEach((m) => allItems.set(m.id, m));
-  const merged = mergeRRF(bm25, vectorResults, fetchCount, allItems);
-  return { results: applyMMR(merged, queryEmb, limit), ranks };
 }
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
@@ -1245,7 +1409,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
         const tierFilter = args?.tier;
         const trustFilter = args?.trust;
         const t0 = Date.now();
-        const { results: rawResults, ranks } = await hybridSearch(p.id, query, limit * CORTEX_SEARCH_MULTIPLIER2);
+        const { results: rawResults, ranks } = await hybridSearch(db, p.id, query, limit * CORTEX_SEARCH_MULTIPLIER2);
         let results = rawResults;
         if (tierFilter)
           results = results.filter((m) => m.tier === tierFilter);
@@ -1332,7 +1496,7 @@ Call memory_rate(id, score) after using these.`);
           console.error(`[apsolut-cortex] embedding failed for store: ${e}`);
         }
         if (embeddingRaw) {
-          const dup = await findDuplicate(db, p.id, embeddingRaw);
+          const dup = await findDuplicate(db, p.id, embeddingRaw, content);
           if (dup) {
             await bumpWeight(db, dup.id);
             return textResult(`${TAG} Similar memory already exists (${dup.id}). Boosted its weight instead of duplicating.`);

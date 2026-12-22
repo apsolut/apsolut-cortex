@@ -1,6 +1,3 @@
-import { createRequire } from "node:module";
-var __require = /* @__PURE__ */ createRequire(import.meta.url);
-
 // src/hooks/pre-compact.ts
 import { readFileSync as readFileSync4, existsSync as existsSync5 } from "fs";
 import { join as join4 } from "path";
@@ -28,7 +25,7 @@ var CORTEX_DECAY_OBSERVED = envNum("APSOLUT_CORTEX_DECAY_OBSERVED", 0.95);
 var CORTEX_DECAY_VALIDATED = envNum("APSOLUT_CORTEX_DECAY_VALIDATED", 0.98);
 var CORTEX_PRUNE_WEIGHT = envNum("APSOLUT_CORTEX_PRUNE_WEIGHT", 0.1);
 var CORTEX_RRF_K = envNum("APSOLUT_CORTEX_RRF_K", 60);
-var CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.7);
+var CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.9);
 var CORTEX_SEARCH_LIMIT_MAX = envNum("APSOLUT_CORTEX_SEARCH_LIMIT_MAX", 10);
 var CORTEX_SEARCH_MULTIPLIER = envNum("APSOLUT_CORTEX_SEARCH_MULTIPLIER", 2);
 var CORTEX_WEIGHT_ALPHA = envNum("APSOLUT_CORTEX_WEIGHT_ALPHA", 0.3);
@@ -44,6 +41,122 @@ var CORTEX_RECALL_TOKEN_BUDGET = envNum("APSOLUT_CORTEX_RECALL_TOKEN_BUDGET", 40
 var CORTEX_OBSERVE_THRESHOLD = envNum("APSOLUT_CORTEX_OBSERVE_THRESHOLD", 30000);
 var CORTEX_OBSERVE_BLOCK_MULT = envNum("APSOLUT_CORTEX_OBSERVE_BLOCK_MULT", 1.2);
 var CORTEX_REFLECT_THRESHOLD = envNum("APSOLUT_CORTEX_REFLECT_THRESHOLD", 40000);
+var CORTEX_INJECT_MIN_WEIGHT = envNum("APSOLUT_CORTEX_INJECT_MIN_WEIGHT", 0.5);
+
+// src/dedup.ts
+var NEGATIONS = new Set([
+  "no",
+  "not",
+  "never",
+  "cannot",
+  "without",
+  "avoid",
+  "stop",
+  "stopped",
+  "dont",
+  "doesnt",
+  "didnt",
+  "isnt",
+  "arent",
+  "wasnt",
+  "wont",
+  "cant",
+  "shouldnt",
+  "mustnt",
+  "neither",
+  "nor",
+  "longer"
+]);
+var OPPOSITES = [
+  ["enabled", "disabled"],
+  ["enable", "disable"],
+  ["on", "off"],
+  ["true", "false"],
+  ["allow", "deny"],
+  ["allowed", "forbidden"],
+  ["accepted", "rejected"],
+  ["accept", "reject"],
+  ["public", "private"],
+  ["required", "optional"],
+  ["include", "exclude"],
+  ["before", "after"],
+  ["synchronously", "asynchronously"],
+  ["sync", "async"]
+];
+var ORDERING = ["before", "after", "over", "than"];
+var FILLER = new Set([
+  "a",
+  "an",
+  "the",
+  "this",
+  "that",
+  "these",
+  "those",
+  "it",
+  "its",
+  "we",
+  "our",
+  "is",
+  "are",
+  "was",
+  "were",
+  "be",
+  "been",
+  "has",
+  "have",
+  "do",
+  "does",
+  "should",
+  "must",
+  "will",
+  "can",
+  "and",
+  "then",
+  "so",
+  "now",
+  "in",
+  "of",
+  "for",
+  "to",
+  "by",
+  "with",
+  "where",
+  "which",
+  "when",
+  "there",
+  "use",
+  "uses"
+]);
+function words(text) {
+  return text.toLowerCase().replace(/['’]/g, "").split(/[^\p{L}\p{N}_.\-/@]+/u).map((w) => w.replace(/^[.\-/]+|[.\-/]+$/g, "")).filter(Boolean);
+}
+function numbers(tokens) {
+  return [...new Set(tokens.filter((t) => /\d/.test(t)))].sort().join(" ");
+}
+function stem(word) {
+  return word.length > 4 ? word.replace(/(?:ies|ied|ing|es|ed|s|e|y)$/, "") : word.replace(/s$/, "");
+}
+function restatesSameFact(stored, incoming) {
+  const wa = words(stored);
+  const wb = words(incoming);
+  if (wa.join(" ") === wb.join(" "))
+    return true;
+  if (numbers(wa) !== numbers(wb))
+    return false;
+  const negations = (tokens) => tokens.filter((t) => NEGATIONS.has(t)).length;
+  if (negations(wa) !== negations(wb))
+    return false;
+  const sa = new Set(wa);
+  const sb = new Set(wb);
+  const flipped = OPPOSITES.some(([x, y]) => sa.has(x) && !sb.has(x) && sb.has(y) && !sa.has(y) || sa.has(y) && !sb.has(y) && sb.has(x) && !sa.has(x));
+  if (flipped)
+    return false;
+  const sameWords = [...wa].sort().join(" ") === [...wb].sort().join(" ");
+  if (sameWords && ORDERING.some((w) => sa.has(w)))
+    return false;
+  const known = new Set(wa.map(stem));
+  return wb.every((w) => FILLER.has(w) || known.has(stem(w)));
+}
 
 // src/migrations/001-initial-schema.ts
 var migration = {
@@ -343,13 +456,13 @@ async function releaseLock(client) {
 }
 
 // src/keyring.ts
-import { createRequire as createRequire2 } from "module";
+import { createRequire } from "module";
 var KEYRING_SERVICE = "apsolut-cortex";
 var KEYRING_ACCOUNT_DB_KEY = "db-encryption-key";
 var _EntryCtor = null;
 var _loadError = null;
 try {
-  const require2 = createRequire2(import.meta.url);
+  const require2 = createRequire(import.meta.url);
   _EntryCtor = require2("@napi-rs/keyring").Entry;
 } catch (e) {
   _loadError = e;
@@ -483,21 +596,22 @@ async function upsertSession(db, s) {
     ]
   });
 }
-async function findDuplicate(db, projectId, embedding, threshold = CORTEX_DUPLICATE_THRESHOLD) {
+var DUPLICATE_CANDIDATES = 5;
+async function findDuplicate(db, projectId, embedding, content, threshold = CORTEX_DUPLICATE_THRESHOLD) {
   const maxDistance = 1 - threshold;
   const result = await db.execute({
-    sql: `SELECT id, weight, vector_distance_cos(embedding, vector(?)) as distance
+    sql: `SELECT id, weight, content, vector_distance_cos(embedding, vector(?)) as distance
           FROM memories
           WHERE project_id = ? AND embedding IS NOT NULL
-          ORDER BY distance LIMIT 1`,
-    args: [vecToSql(embedding), projectId]
+          ORDER BY distance LIMIT ?`,
+    args: [vecToSql(embedding), projectId, DUPLICATE_CANDIDATES]
   });
-  if (result.rows.length === 0)
-    return null;
-  const row = result.rows[0];
-  const distance = row.distance;
-  if (distance <= maxDistance) {
-    return { id: row.id, weight: row.weight };
+  for (const row of result.rows) {
+    if (row.distance > maxDistance)
+      break;
+    if (restatesSameFact(row.content, content)) {
+      return { id: row.id, weight: row.weight };
+    }
   }
   return null;
 }
@@ -1117,7 +1231,7 @@ async function compressSlice(args) {
 `);
     }
     if (embedding) {
-      const dup = await findDuplicate(db, projectId, embedding);
+      const dup = await findDuplicate(db, projectId, embedding, mem.content);
       if (dup) {
         await bumpWeight(db, dup.id);
         bumped++;
