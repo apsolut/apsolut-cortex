@@ -5,7 +5,7 @@
 Authoritative source: [`src/config.ts`](../src/config.ts). Grouped by concern:
 
 **Duplicate detection**
-- `APSOLUT_CORTEX_DUPLICATE_THRESHOLD` — `0.92` — cosine similarity floor for dedup at insert time.
+- `APSOLUT_CORTEX_DUPLICATE_THRESHOLD` — `0.92` — cosine similarity floor for dedup at insert time. Similarity only nominates a candidate: the new text is merged only if it adds nothing — no new word, number, negation or opposite. Otherwise both are kept.
 
 **Decay & pruning**
 - `APSOLUT_CORTEX_DECAY_DAYS` — `7` — days unused before decay starts, and the length of one decay window. A memory is decayed at most once per window (tracked per row in `memories.last_decay_at`), so decay rate does not depend on how many sessions you run.
@@ -15,14 +15,14 @@ Authoritative source: [`src/config.ts`](../src/config.ts). Grouped by concern:
 
 **Search & ranking**
 - `APSOLUT_CORTEX_RRF_K` — `60` — RRF fusion constant.
-- `APSOLUT_CORTEX_MMR_LAMBDA` — `0.7` — relevance vs diversity (0–1).
+- `APSOLUT_CORTEX_MMR_LAMBDA` — `0.9` — relevance vs diversity (0–1). Lower values push down memories that resemble a higher-ranked one, which hides the current version of a fact behind its outdated one.
 - `APSOLUT_CORTEX_SEARCH_LIMIT_MAX` — `10` — max results returned to caller.
 - `APSOLUT_CORTEX_SEARCH_MULTIPLIER` — `2` — overfetch multiplier before MMR.
 - `APSOLUT_CORTEX_RECALL_TOKEN_BUDGET` — `4000` — ceiling on a single `memory_recall` response. Longer source ranges are truncated with an `offset` to resume from.
 
 **Weight updates**
-- `APSOLUT_CORTEX_WEIGHT_ALPHA` — `0.3` — EMA alpha.
-- `APSOLUT_CORTEX_PROMOTE_WEIGHT` — `1.4` — weight that triggers promotion to `validated`.
+- `APSOLUT_CORTEX_WEIGHT_ALPHA` — `0.3` — EMA alpha. Ratings pull the weight toward 0 (score 0), 0.33 (1), 1.2 (2) or 2.0 (3); scores 2 and 3 never lower it.
+- `APSOLUT_CORTEX_PROMOTE_WEIGHT` — `1.4` — weight that triggers promotion to `validated`, from the second rating on.
 - `APSOLUT_CORTEX_PROMOTE_USES` — `3` — use count that triggers promotion.
 - `APSOLUT_CORTEX_BUMP_BOOST` — `0.1` — weight added on duplicate-detected.
 - `APSOLUT_CORTEX_WEIGHT_CAP` — `3.0` — hard ceiling.
@@ -40,6 +40,7 @@ Authoritative source: [`src/config.ts`](../src/config.ts). Grouped by concern:
 - `APSOLUT_CORTEX_REFLECT_THRESHOLD` — `40000` — when this session's memories collectively exceed this token count, the reflector layer condenses them into denser meta-memories on `SessionEnd`.
 
 **Prompt-time injection**
+- `APSOLUT_CORTEX_INJECT_MIN_WEIGHT` — `0.5` — weight a memory must exceed to be injected, at session start or per prompt. With default decay, an unrated memory that starts at 1.0 stays eligible for about 14 weeks.
 - `CORTEX_PROMPT_INJECT` — `1` — set to `0` to stop `UserPromptSubmit` from adding matching high-weight correction/decision memories to a prompt's context (max 2 per prompt, deduped per session).
 
 **Eval (M1)**

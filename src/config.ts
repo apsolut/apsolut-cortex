@@ -60,7 +60,7 @@ export const CORTEX_PRUNE_WEIGHT = envNum("APSOLUT_CORTEX_PRUNE_WEIGHT", 0.1);
 export const CORTEX_RRF_K = envNum("APSOLUT_CORTEX_RRF_K", 60);
 
 /** MMR lambda (0-1). Higher = prefer relevance over diversity. */
-export const CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.7);
+export const CORTEX_MMR_LAMBDA = envNum("APSOLUT_CORTEX_MMR_LAMBDA", 0.9);
 
 /** Max search results returned to caller. */
 export const CORTEX_SEARCH_LIMIT_MAX = envNum("APSOLUT_CORTEX_SEARCH_LIMIT_MAX", 10);
@@ -194,3 +194,10 @@ export const TRACKED_FILES = [
   // Build scripts
   "Makefile", "justfile",
 ];
+
+/**
+ * Weight a memory must exceed to be injected, at session start or per prompt.
+ * Memories start at 1.0 and lose 5% per unused week, so an unrated one stays
+ * eligible for about 14 weeks; two "useless" ratings drop it immediately.
+ */
+export const CORTEX_INJECT_MIN_WEIGHT = envNum("APSOLUT_CORTEX_INJECT_MIN_WEIGHT", 0.5);

@@ -122,7 +122,7 @@ async function main() {
       for (const { mem, embedding: embeddingRaw } of prepared) {
         // Dedup: skip if a very similar memory already exists
         if (embeddingRaw) {
-          const dup = await findDuplicate(tx, project.id, embeddingRaw);
+          const dup = await findDuplicate(tx, project.id, embeddingRaw, mem.content);
           if (dup) {
             await bumpWeight(tx, dup.id);
             continue;

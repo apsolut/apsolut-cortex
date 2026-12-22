@@ -1,0 +1,24 @@
+{"same":false,"a":"Always squash commits before merging to main","b":"Never squash commits before merging to main"}
+{"same":false,"a":"Feature flags are enabled by default in development","b":"Feature flags are disabled by default in development"}
+{"same":false,"a":"The API server runs on port 43201","b":"The API server runs on port 43202"}
+{"same":false,"a":"Session tokens expire after 15 minutes","b":"Session tokens expire after 60 minutes"}
+{"same":false,"a":"The staging deploy uses the eu-west-1 region","b":"The staging deploy uses the us-east-1 region"}
+{"same":false,"a":"Migrations run automatically on deploy","b":"Migrations no longer run automatically on deploy"}
+{"same":false,"a":"Commit the generated API client to the repository","b":"Do not commit the generated API client to the repository"}
+{"same":false,"a":"Run the linter before the type checker in CI","b":"Run the type checker before the linter in CI"}
+{"same":false,"a":"The billing webhook must be processed synchronously","b":"The billing webhook must be processed asynchronously"}
+{"same":false,"a":"Preview deployments are public","b":"Preview deployments are private"}
+{"same":false,"a":"Error logs are kept for thirty days before deletion","b":"Error logs are kept for ninety days before deletion"}
+{"same":false,"a":"Alice owns the payments module and reviews changes to it","b":"Boris owns the payments module and reviews changes to it"}
+{"same":false,"a":"API responses use snake_case keys","b":"API responses use camelCase keys, not snake_case"}
+{"same":false,"a":"Uploads larger than the limit are rejected by the server","b":"Uploads larger than the limit are now accepted by the server and compressed"}
+{"same":true,"a":"Use pnpm to install packages in this repo","b":"In this repo, use pnpm to install packages"}
+{"same":true,"a":"The billing worker retries failed jobs three times","b":"Failed jobs are retried three times by the billing worker"}
+{"same":true,"a":"Tests must not touch the production database","b":"Tests must not touch the production database."}
+{"same":true,"a":"Database migrations live in the db/migrations folder","b":"The db/migrations folder is where database migrations live"}
+{"same":true,"a":"Dates are stored in UTC and converted in the browser","b":"Dates are stored in UTC, then converted in the browser"}
+{"same":true,"a":"The admin panel is only reachable over the VPN","b":"The admin panel can only be reached over the VPN"}
+{"same":false,"a":"Card payments go through Braintree","b":"Card payments now go through Adyen"}
+{"same":false,"a":"The nightly backup job uploads archives to S3","b":"The nightly backup job uploads its archives to Backblaze instead"}
+{"same":false,"a":"Feature branches are merged with a merge commit","b":"Feature branches are merged with a rebase"}
+{"same":false,"a":"Deploy the docs site from main","b":"Deploy the docs site from main once legal has approved the changes"}

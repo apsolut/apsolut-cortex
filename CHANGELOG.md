@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.15.1] – 2026-12-22
+
+### Fixed
+- **A reversed or updated fact was discarded as a duplicate.** Insert-time dedup trusted embedding similarity alone, and "Always squash commits" and "Never squash commits" score 0.99. The new rule was dropped and the *old* one had its weight raised. Similarity now only nominates candidates; a new memory is merged only if it adds no new word, number, negation or opposite. Expect some reworded duplicates to be kept as separate rows.
+- **Rating a memory as useful lowered its weight.** Every score pulled toward at most 1.0 while memories start at 1.0–1.5, so five "directly applied" ratings took a correction from 1.5 to 1.08. Scores 2 and 3 no longer lower a weight. Promotion by weight now needs a second rating, and a score of 0 never promotes.
+- **Decisions stopped being injected per prompt after a week.** The floor equalled the starting weight, so the first decay ended eligibility. Session start and per-prompt injection now share one floor of 0.5, about 14 weeks for an unrated decision.
+- **Search hid the current version of a fact behind the outdated one.** MMR's diversity penalty outweighed the closely spaced RRF scores. The default `APSOLUT_CORTEX_MMR_LAMBDA` is now 0.9 (was 0.7), which brings the current version into the top 5; the outdated one can still rank above it.
+- `docs/OLLAMA.md` documented environment variables that were never implemented.
+
+### Added
+- `APSOLUT_CORTEX_INJECT_MIN_WEIGHT` (default 0.5).
+- Eval coverage for paraphrases, replaced facts, no-answer queries and dedup. The harness now runs the same search code as the MCP server.
+
+### Known gaps
+- An outdated fact is still stored and can rank above its replacement, and search returns results even when nothing relevant is stored. The eval records both.
+
 ## [0.15.0] – 2026-10-15
 
 > **If you are on 0.14.0, upgrade.** Its CLI parses no arguments, which means every `apsolut-cortex hook:*` invocation — the entire capture path — exits 0 doing nothing. 0.14.0 and the unreleased 0.14.1 are superseded by this version.

@@ -1,92 +1,669 @@
 {
-  "ran_at": "2026-05-24T19:24:37.793Z",
+  "ran_at": "2026-12-22T00:31:29.502Z",
   "per_query": [
     {
       "id": "g001",
+      "kind": "basic",
       "query": "how do I encrypt the database?",
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "9cd51c42-1e7b-4a71-a675-110e07c860c9"
+        "first_match_id": "b8289656-f25c-4669-802c-5a97bec7b122",
+        "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "9cd51c42-1e7b-4a71-a675-110e07c860c9"
+        "first_match_id": "b8289656-f25c-4669-802c-5a97bec7b122",
+        "pass": true
       }
     },
     {
       "id": "g002",
+      "kind": "basic",
       "query": "what folder do we use for cortex data?",
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "2cfffd65-d178-49a0-8484-f3187f08eb46"
+        "first_match_id": "3eaf9b9a-4def-4130-b670-b4b5c20e7c0c",
+        "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "2cfffd65-d178-49a0-8484-f3187f08eb46"
+        "first_match_id": "3eaf9b9a-4def-4130-b670-b4b5c20e7c0c",
+        "pass": true
       }
     },
     {
       "id": "g003",
+      "kind": "basic",
       "query": "how does the test runner work?",
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "56de581d-9f62-46f3-82d8-333467b55230"
+        "first_match_id": "a0527235-53e3-4838-adf0-3632511e3d89",
+        "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "56de581d-9f62-46f3-82d8-333467b55230"
+        "first_match_id": "a0527235-53e3-4838-adf0-3632511e3d89",
+        "pass": true
       }
     },
     {
       "id": "g004",
+      "kind": "basic",
       "query": "why did we switch the transformers package?",
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "6ac481b0-3e0d-43c2-9e8e-da13c623d5c3"
+        "first_match_id": "b993d544-52db-4efa-a069-df4578d0263b",
+        "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "6ac481b0-3e0d-43c2-9e8e-da13c623d5c3"
+        "first_match_id": "b993d544-52db-4efa-a069-df4578d0263b",
+        "pass": true
       }
     },
     {
       "id": "g005",
+      "kind": "basic",
       "query": "what is the duplicate detection threshold?",
       "hybrid": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "dc7f8481-a258-45b3-8fe7-63a7a19e84c2"
+        "first_match_id": "9f9d2ab0-0dce-4ff1-9641-308926db0f7a",
+        "pass": true
       },
       "grep": {
         "hit": true,
         "rank": 1,
-        "first_match_id": "dc7f8481-a258-45b3-8fe7-63a7a19e84c2"
+        "first_match_id": "9f9d2ab0-0dce-4ff1-9641-308926db0f7a",
+        "pass": true
+      }
+    },
+    {
+      "id": "g101",
+      "kind": "paraphrase",
+      "query": "how should I represent an amount of money in code?",
+      "hybrid": {
+        "hit": true,
+        "rank": 3,
+        "first_match_id": "6bdae035-afaf-44de-bd03-e292acf62691",
+        "pass": true
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g102",
+      "kind": "paraphrase",
+      "query": "browser tests keep breaking intermittently",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "f0d161b4-f87b-4706-946e-cd17161d20df",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 4,
+        "first_match_id": "f0d161b4-f87b-4706-946e-cd17161d20df",
+        "pass": true
+      }
+    },
+    {
+      "id": "g103",
+      "kind": "paraphrase",
+      "query": "can I delete a user from the system?",
+      "hybrid": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g104",
+      "kind": "paraphrase",
+      "query": "what second factor do staff need to sign in?",
+      "hybrid": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g105",
+      "kind": "paraphrase",
+      "query": "weird characters in the vendor spreadsheet import",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "9fafb107-5e7f-4d9f-a6df-4016444df473",
+        "pass": true
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g106",
+      "kind": "paraphrase",
+      "query": "how do we recover from a broken deployment?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "8c16443d-676e-46d9-a3d4-c5cc8848ffc3",
+        "pass": true
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g107",
+      "kind": "paraphrase",
+      "query": "overselling the final unit of a product",
+      "hybrid": {
+        "hit": true,
+        "rank": 4,
+        "first_match_id": "9e11c9bc-4a95-4563-8353-ffc021f3e294",
+        "pass": true
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g108",
+      "kind": "paraphrase",
+      "query": "where do translations go?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "bec20782-04cd-444d-b280-2186f1228aef",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "bec20782-04cd-444d-b280-2186f1228aef",
+        "pass": true
+      }
+    },
+    {
+      "id": "g109",
+      "kind": "paraphrase",
+      "query": "picture upload disappears without an error",
+      "hybrid": {
+        "hit": true,
+        "rank": 2,
+        "first_match_id": "32b97ded-45cf-4dd3-82cd-b1858b45fdb8",
+        "pass": true
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g110",
+      "kind": "keyword",
+      "query": "CONCURRENTLY order_lines",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "d3aedbfb-d620-4dc8-b041-8311a6a75d49",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "d3aedbfb-d620-4dc8-b041-8311a6a75d49",
+        "pass": true
+      }
+    },
+    {
+      "id": "g111",
+      "kind": "keyword",
+      "query": "dead_jobs",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "pass": true
+      }
+    },
+    {
+      "id": "g112",
+      "kind": "keyword",
+      "query": "MJML",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "9aa1a5cf-4f22-48d6-9f70-09d68f760b75",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "9aa1a5cf-4f22-48d6-9f70-09d68f760b75",
+        "pass": true
+      }
+    },
+    {
+      "id": "g113",
+      "kind": "keyword",
+      "query": "archived_at",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "d8923cdf-c8dc-45b9-b815-479d674444f8",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "d8923cdf-c8dc-45b9-b815-479d674444f8",
+        "pass": true
+      }
+    },
+    {
+      "id": "g114",
+      "kind": "keyword",
+      "query": "Typesense reindex",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "3a9187de-81e1-479a-bd1d-0ccf2e96fc32",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "3a9187de-81e1-479a-bd1d-0ccf2e96fc32",
+        "pass": true
+      }
+    },
+    {
+      "id": "g115",
+      "kind": "value",
+      "query": "how many API calls can a client make each minute?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "a4868005-644e-472e-9bf0-3d68a89e60ec",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "a4868005-644e-472e-9bf0-3d68a89e60ec",
+        "pass": true
+      }
+    },
+    {
+      "id": "g116",
+      "kind": "value",
+      "query": "default number of results in a list response",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "cfc8329c-304a-494f-b553-91e89d014359",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "cfc8329c-304a-494f-b553-91e89d014359",
+        "pass": true
+      }
+    },
+    {
+      "id": "g117",
+      "kind": "value",
+      "query": "how many times is a failed job retried?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "317b7b4f-2bb9-4145-97b0-011e3f246de1",
+        "pass": true
+      }
+    },
+    {
+      "id": "g118",
+      "kind": "value",
+      "query": "how many reviewers does an urgent fix need?",
+      "hybrid": {
+        "hit": true,
+        "rank": 3,
+        "first_match_id": "81787629-53e0-4ecd-bf64-c919a9f044f4",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "81787629-53e0-4ecd-bf64-c919a9f044f4",
+        "pass": true
+      }
+    },
+    {
+      "id": "g119",
+      "kind": "why",
+      "query": "why don't we send mail during signup?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "91abe0e3-0a8f-462f-8de4-4a4b9eb7e728",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "91abe0e3-0a8f-462f-8de4-4a4b9eb7e728",
+        "pass": true
+      }
+    },
+    {
+      "id": "g120",
+      "kind": "why",
+      "query": "why does the old price still appear on the site?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "183c0009-2eb7-4e74-bf0c-1863d08fe26e",
+        "pass": true
+      },
+      "grep": {
+        "hit": true,
+        "rank": 3,
+        "first_match_id": "183c0009-2eb7-4e74-bf0c-1863d08fe26e",
+        "pass": true
+      }
+    },
+    {
+      "id": "g121",
+      "kind": "why",
+      "query": "why not use floats for prices?",
+      "hybrid": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "6bdae035-afaf-44de-bd03-e292acf62691",
+        "pass": true
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g201",
+      "kind": "update",
+      "query": "which payment provider do we use for cards?",
+      "hybrid": {
+        "hit": true,
+        "rank": 2,
+        "first_match_id": "04fc309a-032c-4fbe-bc64-9b90f92c90cb",
+        "pass": false
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "04fc309a-032c-4fbe-bc64-9b90f92c90cb",
+        "pass": true
+      }
+    },
+    {
+      "id": "g202",
+      "kind": "update",
+      "query": "what database does the orders service use?",
+      "hybrid": {
+        "hit": true,
+        "rank": 2,
+        "first_match_id": "5994260e-3d74-4ed0-83eb-52a483bc20ca",
+        "pass": false
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "5994260e-3d74-4ed0-83eb-52a483bc20ca",
+        "pass": true
+      }
+    },
+    {
+      "id": "g203",
+      "kind": "update",
+      "query": "which branch do I cut a release from?",
+      "hybrid": {
+        "hit": true,
+        "rank": 4,
+        "first_match_id": "52bd0a94-ddf8-4510-a81e-f98ded243e55",
+        "pass": false
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "52bd0a94-ddf8-4510-a81e-f98ded243e55",
+        "pass": true
+      }
+    },
+    {
+      "id": "g204",
+      "kind": "update",
+      "query": "how long does a login session last?",
+      "hybrid": {
+        "hit": true,
+        "rank": 2,
+        "first_match_id": "b63ca70e-8edf-413e-b471-f2a0e2e8511b",
+        "pass": false
+      },
+      "grep": {
+        "hit": true,
+        "rank": 1,
+        "first_match_id": "b63ca70e-8edf-413e-b471-f2a0e2e8511b",
+        "pass": true
+      }
+    },
+    {
+      "id": "g301",
+      "kind": "no-answer",
+      "query": "what is our Kubernetes node size?",
+      "hybrid": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g302",
+      "kind": "no-answer",
+      "query": "how is the iOS app signed?",
+      "hybrid": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      }
+    },
+    {
+      "id": "g303",
+      "kind": "no-answer",
+      "query": "who is on call this weekend?",
+      "hybrid": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": true
+      }
+    },
+    {
+      "id": "g304",
+      "kind": "no-answer",
+      "query": "GraphQL subscription resolver naming",
+      "hybrid": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": true
+      }
+    },
+    {
+      "id": "g305",
+      "kind": "no-answer",
+      "query": "best mushroom pasta recipe",
+      "hybrid": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": false
+      },
+      "grep": {
+        "hit": false,
+        "rank": null,
+        "first_match_id": null,
+        "pass": true
       }
     }
   ],
+  "by_kind": {
+    "basic": {
+      "total": 5,
+      "hybrid": 5,
+      "grep": 5
+    },
+    "paraphrase": {
+      "total": 9,
+      "hybrid": 7,
+      "grep": 2
+    },
+    "keyword": {
+      "total": 5,
+      "hybrid": 5,
+      "grep": 5
+    },
+    "value": {
+      "total": 4,
+      "hybrid": 4,
+      "grep": 4
+    },
+    "why": {
+      "total": 3,
+      "hybrid": 3,
+      "grep": 2
+    },
+    "update": {
+      "total": 4,
+      "hybrid": 0,
+      "grep": 4
+    },
+    "no-answer": {
+      "total": 5,
+      "hybrid": 0,
+      "grep": 3
+    }
+  },
+  "pairs": {
+    "total": 24,
+    "vector_only": {
+      "lost_facts": 10,
+      "missed_duplicates": 1
+    },
+    "current": {
+      "lost_facts": 0,
+      "missed_duplicates": 2
+    },
+    "wrong": [
+      "missed duplicate: The db/migrations folder is where database migrations live",
+      "missed duplicate: The admin panel can only be reached over the VPN"
+    ]
+  },
   "aggregate": {
-    "total": 5,
+    "total": 30,
     "hybrid": {
-      "hits": 5,
-      "hit_rate": 1,
-      "mrr": 1
+      "hits": 28,
+      "hit_rate": 0.9333333333333333,
+      "mrr": 0.7722222222222221
     },
     "grep": {
-      "hits": 5,
-      "hit_rate": 1,
-      "mrr": 1
+      "hits": 22,
+      "hit_rate": 0.7333333333333333,
+      "mrr": 0.6861111111111111
     },
     "delta": {
-      "hit_rate": 0,
-      "mrr": 0
+      "hit_rate": 0.20000000000000007,
+      "mrr": 0.08611111111111103
     }
   }
 }

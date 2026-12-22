@@ -115,7 +115,7 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
     catch (e) { process.stderr.write(`[apsolut-cortex] embed failed: ${e}\n`); }
 
     if (embedding) {
-      const dup = await findDuplicate(db, projectId, embedding);
+      const dup = await findDuplicate(db, projectId, embedding, mem.content);
       if (dup) {
         await bumpWeight(db, dup.id);
         bumped++;

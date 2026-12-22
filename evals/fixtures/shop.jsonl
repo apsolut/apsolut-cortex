@@ -1,0 +1,36 @@
+{"key":"pay-old","age_days":120,"tier":"semantic","category":"fact","content":"Card payments go through Braintree."}
+{"key":"pay-new","age_days":10,"tier":"strategic","category":"decision","content":"Card payments go through Adyen since the checkout rewrite."}
+{"key":"db-old","age_days":200,"tier":"semantic","category":"fact","content":"The orders service stores its data in MySQL."}
+{"key":"db-new","age_days":15,"tier":"strategic","category":"decision","content":"The orders service moved to Postgres and MySQL was shut down."}
+{"key":"branch-old","age_days":150,"tier":"procedural","category":"pattern","content":"Release branches are cut from develop."}
+{"key":"branch-new","age_days":5,"tier":"procedural","category":"correction","content":"Release branches are cut from main; the develop branch was deleted."}
+{"key":"ttl-old","age_days":90,"tier":"semantic","category":"fact","content":"Login sessions last 7 days."}
+{"key":"ttl-new","age_days":8,"tier":"semantic","category":"correction","content":"Login sessions last 12 hours after the security review."}
+{"key":"money","age_days":60,"tier":"strategic","category":"decision","content":"Prices are integers in minor units, never floating point.","context":"Rounding drift broke invoice totals twice."}
+{"key":"rounding","age_days":50,"tier":"semantic","category":"fact","content":"Tax is rounded per line item, then summed."}
+{"key":"currency","age_days":45,"tier":"semantic","category":"fact","content":"Exchange rates refresh every morning from the central bank feed."}
+{"key":"flaky","age_days":30,"tier":"episodic","category":"correction","content":"The checkout end-to-end suite fails at random unless animations are turned off in the browser config."}
+{"key":"e2e","age_days":29,"tier":"procedural","category":"pattern","content":"End-to-end tests run against a disposable database seeded from fixtures."}
+{"key":"unit","age_days":28,"tier":"procedural","category":"pattern","content":"Unit tests sit next to the file they cover."}
+{"key":"queue","age_days":70,"tier":"strategic","category":"decision","content":"Emails are sent from a background worker, not inside the request.","context":"The mail provider stalled and took signup down with it."}
+{"key":"retry","age_days":69,"tier":"semantic","category":"fact","content":"The background worker gives up on a job after 5 attempts and parks it in dead_jobs."}
+{"key":"mailtpl","age_days":68,"tier":"semantic","category":"fact","content":"Email templates are compiled from MJML at build time."}
+{"key":"images","age_days":40,"tier":"semantic","category":"discovery","content":"Product photos over 8 MB are silently dropped by the CDN."}
+{"key":"thumb","age_days":39,"tier":"semantic","category":"fact","content":"Thumbnails are generated on first view and cached for 30 days."}
+{"key":"auth","age_days":55,"tier":"strategic","category":"decision","content":"Admin accounts must use a hardware key; text message codes are not accepted."}
+{"key":"roles","age_days":54,"tier":"semantic","category":"fact","content":"Permissions are checked in the service layer, not in route handlers."}
+{"key":"env","age_days":53,"tier":"procedural","category":"pattern","content":"Secrets come from the vault at boot; .env files are for local work only."}
+{"key":"rate","age_days":35,"tier":"semantic","category":"fact","content":"The public API allows 120 requests per minute per key."}
+{"key":"page","age_days":34,"tier":"semantic","category":"fact","content":"List endpoints use cursor pagination with a default page size of 50."}
+{"key":"soft","age_days":80,"tier":"strategic","category":"decision","content":"Customer rows are never removed, only flagged with archived_at.","context":"Accounting needs seven years of history."}
+{"key":"index","age_days":33,"tier":"episodic","category":"correction","content":"Adding an index to order_lines without CONCURRENTLY locked the shop for four minutes."}
+{"key":"search","age_days":32,"tier":"semantic","category":"fact","content":"Catalog search is served by Typesense and reindexed nightly."}
+{"key":"cache","age_days":31,"tier":"semantic","category":"discovery","content":"Changing a price does not show up until the category page cache is purged."}
+{"key":"css","age_days":25,"tier":"meta","category":"pattern","content":"Styling uses design tokens; raw hex colours are rejected in review."}
+{"key":"i18n","age_days":24,"tier":"procedural","category":"pattern","content":"User-facing strings live in locales/, and missing translations fall back to English."}
+{"key":"hot","age_days":23,"tier":"procedural","category":"pattern","content":"Hotfixes skip staging but need two approvals."}
+{"key":"friday","age_days":22,"tier":"meta","category":"decision","content":"No production releases on Fridays."}
+{"key":"rollback","age_days":21,"tier":"procedural","category":"pattern","content":"To undo a bad release, redeploy the previous image tag; do not revert the migration."}
+{"key":"logs","age_days":20,"tier":"semantic","category":"fact","content":"Application logs are JSON and must not contain customer email addresses."}
+{"key":"stock","age_days":19,"tier":"episodic","category":"correction","content":"Two buyers could purchase the last item until stock was reserved inside a transaction."}
+{"key":"import","age_days":18,"tier":"semantic","category":"discovery","content":"The supplier CSV is encoded in Windows-1252, not UTF-8."}

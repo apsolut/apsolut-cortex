@@ -10,7 +10,7 @@ import { runMigrations } from "./migrations/runner.js";
 import { upsertProject, insertMemory, updateWeight, decayAndPrune, purgeRawMessages, insertRawMessage, upsertSession } from "./db.js";
 import {
   CORTEX_WEIGHT_ALPHA, CORTEX_PROMOTE_USES, CORTEX_DECAY_DAYS,
-  CORTEX_DECAY_OBSERVED,
+  CORTEX_DECAY_OBSERVED, CORTEX_INJECT_MIN_WEIGHT,
 } from "./config.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -41,12 +41,59 @@ async function readMemory(db: Client, id: string) {
 }
 
 describe("updateWeight EMA", () => {
-  test("applies alpha * score/3 + (1-alpha) * weight", async () => {
+  const STARTS = [0.5, 1.0, 1.2, 1.5, 2.8];
+
+  test("the top score always raises a weight that has room to grow", async () => {
+    const db = await freshDb();
+    for (const weight of [0.5, 1.0, 1.2, 1.5]) {
+      const id = await seed(db, { weight });
+      await updateWeight(db, id, 3, "p-1");
+      expect((await readMemory(db, id)).weight).toBeGreaterThan(weight);
+    }
+    db.close();
+  });
+
+  test("a positive score never lowers a weight", async () => {
+    const db = await freshDb();
+    for (const weight of STARTS) {
+      for (const score of [2, 3] as const) {
+        const id = await seed(db, { weight });
+        for (let i = 0; i < 5; i++) await updateWeight(db, id, score, "p-1");
+        expect((await readMemory(db, id)).weight).toBeGreaterThanOrEqual(weight);
+      }
+    }
+    db.close();
+  });
+
+  test("a higher score never leaves a lower weight", async () => {
+    const db = await freshDb();
+    for (const weight of STARTS) {
+      const after: number[] = [];
+      for (const score of [0, 1, 2, 3] as const) {
+        const id = await seed(db, { weight });
+        await updateWeight(db, id, score, "p-1");
+        after.push((await readMemory(db, id)).weight);
+      }
+      expect(after).toEqual([...after].sort((x, y) => x - y));
+    }
+    db.close();
+  });
+
+  test("one rating is not enough to promote, even from a high start", async () => {
+    const db = await freshDb();
+    const id = await seed(db, { weight: 1.5 });
+    await updateWeight(db, id, 3, "p-1");
+    expect((await readMemory(db, id)).trust).toBe("observed");
+    await updateWeight(db, id, 3, "p-1");
+    expect((await readMemory(db, id)).trust).toBe("validated");
+    db.close();
+  });
+
+  test("repeated useless ratings do not promote", async () => {
     const db = await freshDb();
     const id = await seed(db, { weight: 1.0 });
-    await updateWeight(db, id, 3, "p-1");
-    const expected = CORTEX_WEIGHT_ALPHA * 1 + (1 - CORTEX_WEIGHT_ALPHA) * 1.0;
-    expect((await readMemory(db, id)).weight).toBeCloseTo(expected, 6);
+    for (let i = 0; i < CORTEX_PROMOTE_USES + 1; i++) await updateWeight(db, id, 0, "p-1");
+    expect((await readMemory(db, id)).trust).toBe("observed");
     db.close();
   });
 
@@ -130,6 +177,21 @@ describe("decayAndPrune", () => {
     });
     await decayAndPrune(db, "p-1");
     expect((await readMemory(db, id)).weight).toBeCloseTo(CORTEX_DECAY_OBSERVED ** 2, 6);
+    db.close();
+  });
+
+  test("an unrated decision stays injectable for 13 windows, not one", async () => {
+    const db = await freshDb();
+    const id = await seed(db, { weight: 1.0 });
+    const windows = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        await age(db, id, CORTEX_DECAY_DAYS + 1);
+        await decayAndPrune(db, "p-1");
+      }
+      return (await readMemory(db, id)).weight;
+    };
+    expect(await windows(13)).toBeGreaterThan(CORTEX_INJECT_MIN_WEIGHT);
+    expect(await windows(1)).toBeLessThan(CORTEX_INJECT_MIN_WEIGHT);
     db.close();
   });
 

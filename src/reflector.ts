@@ -114,7 +114,7 @@ export async function maybeReflect(
     catch (e) { process.stderr.write(`[apsolut-cortex] reflector embed failed: ${e}\n`); }
 
     if (embedding) {
-      const dup = await findDuplicate(db, projectId, embedding);
+      const dup = await findDuplicate(db, projectId, embedding, r.content);
       if (dup) { await bumpWeight(db, dup.id); continue; }
     }
 

@@ -16,7 +16,7 @@
 import { readFileSync, existsSync } from "fs";
 import { createHash } from "crypto";
 import { join } from "path";
-import { TRACKED_FILES } from "../config.js";
+import { TRACKED_FILES, CORTEX_INJECT_MIN_WEIGHT } from "../config.js";
 import { frameMemoryList, frameSummary } from "../framing.js";
 
 function hashFile(path: string): string | null {
@@ -94,11 +94,11 @@ async function main() {
     if (data.source === "compact") {
       const memResult = await db.execute({
         sql: `SELECT content, category FROM memories
-              WHERE project_id = ? AND weight > 0.5
+              WHERE project_id = ? AND weight > ?
                 AND category IN ('correction', 'decision')
               ORDER BY weight DESC, created_at DESC
               LIMIT 8`,
-        args: [project.id],
+        args: [project.id, CORTEX_INJECT_MIN_WEIGHT],
       });
       const mems = memResult.rows as unknown as Array<{ content: string; category: string }>;
       if (mems.length > 0) {
@@ -207,7 +207,7 @@ async function main() {
 
       const memoriesResult = await db.execute({
         sql: `SELECT content, category FROM memories
-              WHERE project_id = ? AND weight > 0.5
+              WHERE project_id = ? AND weight > ?
               ORDER BY
                 CASE WHEN category = 'correction' THEN 0
                      WHEN category = 'decision' THEN 1
@@ -215,7 +215,7 @@ async function main() {
                 weight DESC,
                 created_at DESC
               LIMIT 20`,
-        args: [project.id],
+        args: [project.id, CORTEX_INJECT_MIN_WEIGHT],
       });
       const memories = memoriesResult.rows as unknown as Array<{ content: string; category: string }>;
 

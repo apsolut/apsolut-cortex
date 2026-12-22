@@ -25,10 +25,6 @@ import {
   insertMemory,
   updateWeight,
   deleteMemory,
-  searchBM25,
-  searchVector,
-  mergeRRF,
-  applyMMR,
   findDuplicate,
   bumpWeight,
   getMemoryWithRange,
@@ -46,6 +42,7 @@ import {
   CORTEX_MANUAL_WEIGHT,
   CORTEX_RECALL_TOKEN_BUDGET,
 } from "../config.js";
+import { hybridSearch } from "../retrieval.js";
 import { logRetrieval, type RetrievalCandidate } from "../logs.js";
 import { checkProjectBinding } from "../registry.js";
 
@@ -122,53 +119,6 @@ function requireProject(): { id: string; name: string } {
     "No project found. Run: apsolut-cortex init"
   );
   return project;
-}
-
-interface HybridResult {
-  results: Memory[];
-  /** Per-memory rank in each retrieval source, for audit logging. */
-  ranks: Map<string, { bm25_rank: number | null; vector_rank: number | null }>;
-}
-
-async function hybridSearch(
-  projectId: string,
-  query: string,
-  limit: number
-): Promise<HybridResult> {
-  const fetchCount = limit * CORTEX_SEARCH_MULTIPLIER;
-  const bm25 = await searchBM25(db, projectId, query, fetchCount);
-
-  let vectorResults: Array<Memory & { similarity: number }> = [];
-  let queryEmb: Float32Array | null = null;
-  try {
-    queryEmb = await embed(query);
-    vectorResults = await searchVector(db, projectId, queryEmb, fetchCount);
-  } catch (e) {
-    console.error(`[apsolut-cortex] search embedding failed, falling back to BM25: ${e}`);
-  }
-
-  // Track per-source ranks for audit logging (1-indexed; null = absent).
-  const ranks = new Map<string, { bm25_rank: number | null; vector_rank: number | null }>();
-  bm25.forEach((m, i) => {
-    ranks.set(m.id, { bm25_rank: i + 1, vector_rank: null });
-  });
-  vectorResults.forEach((m, i) => {
-    const cur = ranks.get(m.id) ?? { bm25_rank: null, vector_rank: null };
-    cur.vector_rank = i + 1;
-    ranks.set(m.id, cur);
-  });
-
-  const allItems = new Map<string, Memory>();
-  bm25.forEach((m) => allItems.set(m.id, m));
-  vectorResults.forEach((m) => allItems.set(m.id, m));
-
-  // `merged` carries the fused RRF score, which is what MMR ranks on.
-  // Attaching `similarity: … ?? 0` and letting MMR use *that* as relevance is
-  // what made a BM25-only exact match score zero and lose to weaker semantic
-  // hits — the fusion was computed and then ignored.
-  const merged = mergeRRF(bm25, vectorResults, fetchCount, allItems);
-
-  return { results: applyMMR(merged, queryEmb, limit), ranks };
 }
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -339,6 +289,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 
         const t0 = Date.now();
         const { results: rawResults, ranks } = await hybridSearch(
+          db,
           p.id,
           query,
           limit * CORTEX_SEARCH_MULTIPLIER
@@ -455,7 +406,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 
         // Dedup: if a very similar memory exists, bump its weight instead
         if (embeddingRaw) {
-          const dup = await findDuplicate(db, p.id, embeddingRaw);
+          const dup = await findDuplicate(db, p.id, embeddingRaw, content);
           if (dup) {
             await bumpWeight(db, dup.id);
             return textResult(

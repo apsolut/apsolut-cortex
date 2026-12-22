@@ -16,7 +16,7 @@ Last reviewed: 2026-07-27.
 | Time decay, trust-scaled | `CORTEX_DECAY_DAYS`, `CORTEX_DECAY_OBSERVED/VALIDATED`, `CORTEX_PRUNE_WEIGHT` |
 | Trust ladder (observed → validated → proven → canonical) | `src/curation.ts` |
 | Per-session reflection / two-tier compression | `src/reflector.ts` (M6) |
-| Near-duplicate merge at insert | `src/db.ts` — `findDuplicate` → `bumpWeight` |
+| Near-duplicate merge at insert, keeping changed facts | `src/db.ts` — `findDuplicate` → `bumpWeight`; `src/dedup.ts` |
 | Retrieval logging with per-candidate ranks | `~/.apsolut-cortex/logs/retrievals.jsonl`, `src/logs.ts` |
 | Eval harness with grep baseline | `evals/` — `golden.jsonl`, `baseline.json`, `runner.ts` |
 | Manual contradiction/rating tools | MCP `memory_contradict`, `memory_rate` |
@@ -45,7 +45,7 @@ before/after delta on `evals/golden.jsonl`.
 ### B. Memory lifecycle
 
 4. **Bi-temporal supersession** (Zep/Graphiti model). The insert-time
-   near-neighbor check currently only handles the duplicate branch. Route the
+   near-neighbor check merges restatements and keeps changed facts side by side. Route the
    other branch: high semantic similarity + contradictory content =
    supersession candidate → set `valid_to` on the old memory and link it.
    "We use X" and "we moved to Y" stop competing at recall; history stays
@@ -83,7 +83,10 @@ about outcomes.
 
 ### D. Evaluation
 
-9. **LongMemEval-style category coverage + abstention.** Extend `golden.jsonl`
+9. **LongMemEval-style category coverage + abstention.** *Landed: the golden set
+   now has update and no-answer kinds, and hybrid search fails all of both —
+   the baseline for (4) and for a confidence cutoff. The no-injection baseline
+   is still to build.* Original note: extend `golden.jsonl`
    beyond retrieval hits: temporal reasoning ("what do we use *now*"), knowledge
    updates (supersession correctness), and abstention cases where the correct
    answer is *inject nothing* — the only way to tune the confidence threshold

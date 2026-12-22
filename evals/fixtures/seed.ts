@@ -8,6 +8,7 @@
  * the cached model in ~/.apsolut-cortex/models/.
  */
 
+import { readFileSync } from "fs";
 import { createClient, type Client } from "@libsql/client";
 import { runMigrations } from "../../src/migrations/runner.js";
 import { insertMemory, upsertProject } from "../../src/db.js";
@@ -16,9 +17,13 @@ import { embed } from "../../src/embed.js";
 export const FIXTURE_PROJECT_ID = "00000000-0000-0000-0000-000000000eva";
 
 interface SeedMemory {
+  /** Stable name golden entries can point at via expected_keys. */
+  key?: string;
+  /** Backdates created_at, so superseded facts are older than their replacement. */
+  age_days?: number;
   tier: "episodic" | "semantic" | "procedural" | "strategic" | "meta";
   category: "correction" | "insight" | "decision" | "discovery" | "fact" | "pattern";
-  trust: "observed" | "validated" | "proven" | "canonical";
+  trust?: "observed" | "validated" | "proven" | "canonical";
   content: string;
   context?: string;
 }
@@ -100,6 +105,12 @@ export const SEED_MEMORIES: SeedMemory[] = [
   },
 ];
 
+/** A fictional shop project: near-misses, distractors and replaced facts. */
+const SHOP_MEMORIES: SeedMemory[] = readFileSync(new URL("./shop.jsonl", import.meta.url), "utf-8")
+  .split(/\r?\n/)
+  .filter((line) => line.trim().length > 0)
+  .map((line) => JSON.parse(line) as SeedMemory);
+
 /**
  * Build a fresh in-memory DB, run migrations, and insert the seed memories
  * with embeddings. Returns the client and the inserted memory IDs in
@@ -109,6 +120,7 @@ export async function seedFixtureDb(): Promise<{
   db: Client;
   projectId: string;
   memoryIds: string[];
+  idByKey: Map<string, string>;
 }> {
   const db = createClient({ url: ":memory:" });
   await runMigrations(db);
@@ -120,14 +132,15 @@ export async function seedFixtureDb(): Promise<{
   });
 
   const memoryIds: string[] = [];
-  for (const m of SEED_MEMORIES) {
+  const idByKey = new Map<string, string>();
+  for (const m of [...SEED_MEMORIES, ...SHOP_MEMORIES]) {
     const text = m.context ? `${m.content} ${m.context}` : m.content;
     const embedding = await embed(text);
     const id = await insertMemory(db, {
       project_id: FIXTURE_PROJECT_ID,
       tier: m.tier,
       category: m.category,
-      trust: m.trust,
+      trust: m.trust ?? "observed",
       content: m.content,
       context: m.context ?? null,
       source: "eval-fixture",
@@ -135,8 +148,15 @@ export async function seedFixtureDb(): Promise<{
       weight: 1.0,
       session_id: null,
     });
+    if (m.age_days) {
+      await db.execute({
+        sql: "UPDATE memories SET created_at = ? WHERE id = ?",
+        args: [Date.now() - m.age_days * 24 * 60 * 60 * 1000, id],
+      });
+    }
+    if (m.key) idByKey.set(m.key, id);
     memoryIds.push(id);
   }
 
-  return { db, projectId: FIXTURE_PROJECT_ID, memoryIds };
+  return { db, projectId: FIXTURE_PROJECT_ID, memoryIds, idByKey };
 }

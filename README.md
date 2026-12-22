@@ -1,5 +1,11 @@
 # apsolut-cortex
 
+> [!IMPORTANT]
+> **Set up a compression provider**, or cortex will capture observations but never
+> turn them into memories. Either put `ANTHROPIC_API_KEY` under `env` in
+> `~/.claude/settings.json` ([details](#where-to-put-the-key)), or run
+> [Ollama](docs/OLLAMA.md) locally.
+
 > **Persistent memory for Claude Code.** Corrections, decisions, and patterns that survive across sessions — so Claude stops repeating mistakes and forgetting what you decided last week.
 
 [![npm version](https://img.shields.io/npm/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
