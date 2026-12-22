@@ -4,7 +4,7 @@
  */
 
 import { describe, test, expect } from "bun:test";
-import { stripPrivate } from "./privacy.js";
+import { parseRedacted, redactSecrets, stripPrivate } from "./privacy.js";
 
 describe("stripPrivate", () => {
   test("removes a private block and keeps the rest", () => {
@@ -46,5 +46,62 @@ describe("stripPrivate", () => {
 
   test("handles multi-line blocks", () => {
     expect(stripPrivate("head\n<private>\nkey=abc\n</private>\ntail")).toBe("head\n\ntail");
+  });
+});
+
+describe("redactSecrets", () => {
+  // Assembled at runtime so no key-shaped string sits in the repo.
+  const body = "aB3dE5fG7h".repeat(4);
+  const keys = [
+    `sk-ant-api03-${body}`, `sk-proj-${body}`, `sk-${body}`, `sk_live_${body}`,
+    `ghp_${body}`, `github_pat_${body}`, `npm_${body}`, `xoxb-${body}`, `AIza${body}`,
+    "AKIA" + "ABCD1234".repeat(2), `eyJ${body}.eyJ${body}.${body}`,
+  ];
+
+  test("removes known key formats and keeps the text around them", () => {
+    for (const key of keys) {
+      expect(redactSecrets(`before ${key} after`)).toBe("before [redacted] after");
+    }
+  });
+
+  test("removes a key that was cut short", () => {
+    expect(redactSecrets(`x sk-ant-api03-${body.slice(0, 6)}`)).toBe("x [redacted]");
+  });
+
+  test("removes private keys, with or without the closing line", () => {
+    const begin = "-----BEGIN RSA PRIVATE" + " KEY-----";
+    expect(redactSecrets(`a ${begin}\n${body}\n-----END RSA PRIVATE KEY----- b`)).toBe("a [redacted] b");
+    expect(redactSecrets(`a ${begin}\n${body}`)).toBe("a [redacted]");
+  });
+
+  test("removes values of secret variables, bearer tokens and URL passwords", () => {
+    expect(redactSecrets('DB_PASSWORD="hunter2hunter2"')).toBe('DB_PASSWORD="[redacted]"');
+    expect(redactSecrets('{\\"API_KEY\\": \\"abcdef123456\\"}')).toBe('{\\"API_KEY\\": \\"[redacted]\\"}');
+    expect(redactSecrets(`Authorization: Bearer ${body}`)).toBe("Authorization: Bearer [redacted]");
+    const uri = (password: string) => ["postgres://app", `${password}@db`, "5432/x"].join(":");
+    expect(redactSecrets(uri("s3cretpw"))).toBe(uri("[redacted]"));
+  });
+
+  test("leaves ordinary development text alone", () => {
+    for (const text of [
+      'APSOLUT_CORTEX_ANTHROPIC_API_KEY="op://Private/Item/field"',
+      "GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}",
+      "const API_KEY = process.env.API_KEY",
+      "set API_KEY in settings; MAX_TOKENS=100000000; PRIMARY_KEY=customer_id",
+      "commit 9ef029b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7 in task-list-component",
+      "https://example.com:8080/path?token=x and http://localhost:3000",
+      "password reset flow uses a token: string",
+    ]) {
+      expect(redactSecrets(text)).toBe(text);
+    }
+  });
+
+  test("applies to everything that goes through stripPrivate", () => {
+    expect(stripPrivate(`use ${keys[0]}`)).toBe("use [redacted]");
+  });
+
+  test("parseRedacted reaches nested strings and keeps other values", () => {
+    expect(parseRedacted(JSON.stringify({ a: [{ b: keys[0] }], n: 1, t: true })))
+      .toEqual({ a: [{ b: "[redacted]" }], n: 1, t: true });
   });
 });

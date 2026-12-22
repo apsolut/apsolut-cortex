@@ -96,7 +96,7 @@ async function main() {
 
     if (isPushback(promptText)) {
       const contradicted = candidates[0];
-      const snippet = stripPrivate(promptText.slice(0, 300));
+      const snippet = stripPrivate(promptText)?.slice(0, 300);
       if (snippet) {
         const content = contradicted
           ? `User pushback: "${snippet}" — may contradict memory ${contradicted.id}: "${contradicted.content.slice(0, 150)}"`

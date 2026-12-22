@@ -22,6 +22,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
+import { redactSecrets } from "./privacy.js";
 
 /**
  * Rotate a log once it passes this size, keeping one previous generation
@@ -83,7 +84,8 @@ function appendJsonl(path: string, entry: object): void {
     const dir = dirname(path);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     rotateIfLarge(path);
-    appendFileSync(path, JSON.stringify(entry) + "\n");
+    const line = JSON.stringify(entry, (_key, v) => (typeof v === "string" ? redactSecrets(v) : v));
+    appendFileSync(path, line + "\n");
   } catch (e) {
     process.stderr.write(
       `[apsolut-cortex] log write failed (${path}): ${e}\n`

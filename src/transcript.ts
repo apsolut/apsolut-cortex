@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "fs";
 import type { DbConn } from "./db.js";
 import { insertRawMessage } from "./db.js";
 import { flattenMessageContent } from "./tokens.js";
-import { stripPrivate } from "./privacy.js";
+import { parseRedacted, stripPrivate } from "./privacy.js";
 
 export interface TranscriptMessage {
   /** Position in the transcript, 0-indexed from the top. Stable per session. */
@@ -41,7 +41,7 @@ export function readTranscript(transcriptPath: string): TranscriptMessage[] {
   for (const line of raw.split(/\r?\n/)) {
     if (!line.trim()) continue;
     let msg: unknown;
-    try { msg = JSON.parse(line); } catch { idx++; continue; }
+    try { msg = parseRedacted(line); } catch { idx++; continue; }
     // Claude Code lines carry the role inside a `message` envelope and a
     // line kind in top-level `type` ("user", "assistant", "attachment",
     // ...). Prefer the inner role, fall back to flat `role`, then `type`.

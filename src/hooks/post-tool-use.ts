@@ -24,6 +24,7 @@
 import { readFileSync, existsSync } from "fs";
 import { join, basename } from "path";
 import { classifyToolUse } from "../classify.js";
+import { parseRedacted } from "../privacy.js";
 
 /**
  * Locate the CLI entry point to re-invoke for the detached worker.
@@ -63,7 +64,8 @@ async function main() {
     tool_response?: unknown;
     error?: unknown;
   } = {};
-  try { data = JSON.parse(raw); } catch { process.exit(0); }
+  // Redacted here because the classifier keeps only the first few hundred characters.
+  try { data = parseRedacted(raw) as typeof data; } catch { process.exit(0); }
 
   const cwd = data.cwd ?? process.cwd();
   const sessionId = data.session_id ?? "unknown";
