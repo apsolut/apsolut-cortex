@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Session-end compression had no timeout of its own.** Claude Code's docs give `SessionEnd` hooks 1.5 seconds by default, which is too short for a model call; observations from a cancelled run roll over to the next session. The hook now asks for 60 s. Plugin installs must also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
 - `memory_contradict` stored `<private>` text from a correction.
 
+### Security
+- Updated dependencies with known vulnerabilities; `bun audit` is clean again. `@huggingface/transformers` moves to 4.3.2, which no longer pulls in `tar`. Embeddings are unchanged, so existing memories keep matching.
+
 ## [0.15.1] – 2026-12-22
 
 ### Fixed

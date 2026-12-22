@@ -20,7 +20,9 @@ async function getEmbedder(): Promise<FeatureExtractionPipeline> {
   env.allowRemoteModels = true;
   _embedder = await pipeline<"feature-extraction">(
     "feature-extraction",
-    "Xenova/all-MiniLM-L6-v2"
+    "Xenova/all-MiniLM-L6-v2",
+    // The default, stated so the library does not log about it.
+    { dtype: "fp32" }
   );
   return _embedder;
 }
