@@ -1046,6 +1046,49 @@ init_runner();
 import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync3, renameSync as renameSync2, statSync, unlinkSync } from "fs";
 import { homedir as homedir2 } from "os";
 import { dirname as dirname3, join as join2 } from "path";
+
+// src/privacy.ts
+var REDACTED = "[redacted]";
+var SECRETS = new RegExp([
+  "-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:[\\s\\S]*?-----END [A-Z ]{0,30}PRIVATE KEY-----|[\\s\\S]*)",
+  "(?<![A-Za-z0-9_-])(?:" + [
+    "sk-(?:ant|proj|svcacct|admin|or)-[A-Za-z0-9_-]{8,}",
+    "sk-[A-Za-z0-9]{20,}",
+    "[sr]k_(?:live|test)_[A-Za-z0-9]{8,}",
+    "gh[pousr]_[A-Za-z0-9]{12,}",
+    "github_pat_[A-Za-z0-9_]{12,}",
+    "glpat-[A-Za-z0-9_-]{12,}",
+    "(?:AKIA|ASIA)[0-9A-Z]{16}",
+    "npm_[A-Za-z0-9]{20,}",
+    "xox[abeoprs]-[A-Za-z0-9-]{10,}",
+    "AIza[A-Za-z0-9_-]{30,}",
+    "hf_[A-Za-z0-9]{20,}",
+    "ops_eyJ[A-Za-z0-9_-]{10,}",
+    "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}(?:\\.[A-Za-z0-9_-]*)?"
+  ].join("|") + ")"
+].join("|"), "g");
+var BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/-]{20,}=*/gi;
+var URL_PASSWORD = /\b([a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@"']{0,100}:)[^\s@/"']{1,200}(?=@)/gi;
+var ENV_SECRET = /\b([A-Z0-9_]{0,60}(?:API_?KEY|ACCESS_KEY|SECRET_KEY|PRIVATE_KEY|AUTH_KEY|SECRET|TOKEN|PASSWORD|PASSWD)\\?["']?\s{0,3}[=:]\s{0,3}\\?["']?)(?!op:\/\/|process\.|import\.|os\.)[^\s"'\\$<>{}()[\],;]{8,}/g;
+function redactSecrets(text) {
+  return text.replace(SECRETS, REDACTED).replace(BEARER, `$1${REDACTED}`).replace(URL_PASSWORD, `$1${REDACTED}`).replace(ENV_SECRET, `$1${REDACTED}`);
+}
+function stripPrivate(text) {
+  let result = text;
+  let start;
+  while ((start = result.toLowerCase().indexOf("<private>")) !== -1) {
+    const end = result.toLowerCase().indexOf("</private>", start);
+    if (end === -1) {
+      result = result.slice(0, start);
+      break;
+    }
+    result = result.slice(0, start) + result.slice(end + "</private>".length);
+  }
+  const stripped = redactSecrets(result).trim();
+  return stripped.length > 0 ? stripped : null;
+}
+
+// src/logs.ts
 var MAX_LOG_BYTES = 5 * 1024 * 1024;
 var LOGS_DIR = join2(homedir2(), ".apsolut-cortex", "logs");
 var RETRIEVALS_PATH = join2(LOGS_DIR, "retrievals.jsonl");
@@ -1069,7 +1112,8 @@ function appendJsonl(path, entry) {
     if (!existsSync4(dir))
       mkdirSync4(dir, { recursive: true });
     rotateIfLarge(path);
-    appendFileSync(path, JSON.stringify(entry) + `
+    const line = JSON.stringify(entry, (_key, v) => typeof v === "string" ? redactSecrets(v) : v);
+    appendFileSync(path, line + `
 `);
   } catch (e) {
     process.stderr.write(`[apsolut-cortex] log write failed (${path}): ${e}
@@ -1671,10 +1715,10 @@ async function exportVault(db, opts = {}) {
 
 // src/compress.ts
 init_validate();
-init_config();
 import { existsSync as existsSync7, readFileSync as readFileSync4, writeFileSync as writeFileSync4, renameSync as renameSync4 } from "fs";
 import { join as join5 } from "path";
 import { homedir as homedir3 } from "os";
+init_config();
 var BREAKER_PATH = join5(homedir3(), ".apsolut-cortex", "compression-state.json");
 var COOLDOWN_MS = 60 * 60 * 1000;
 function readBreaker() {
@@ -2431,7 +2475,7 @@ async function migrate() {
 }
 async function correctCmd(args) {
   const withIdx = args.findIndex((a) => a === "--with");
-  const correctionText = withIdx >= 0 && args[withIdx + 1] ? args.slice(withIdx + 1).join(" ") : null;
+  const correctionText = withIdx >= 0 && args[withIdx + 1] ? stripPrivate(args.slice(withIdx + 1).join(" ")) : null;
   const last = getLastRetrieval();
   if (!last) {
     console.log("[apsolut-cortex] No retrievals on record yet — nothing to correct.");

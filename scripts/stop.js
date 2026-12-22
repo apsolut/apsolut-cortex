@@ -22,8 +22,15 @@ var __esm = (fn, res, err) => () => {
 // src/privacy.ts
 var exports_privacy = {};
 __export(exports_privacy, {
+  parseRedacted: () => parseRedacted,
   stripPrivate: () => stripPrivate
 });
+function redactSecrets(text) {
+  return text.replace(SECRETS, REDACTED).replace(BEARER, `$1${REDACTED}`).replace(URL_PASSWORD, `$1${REDACTED}`).replace(ENV_SECRET, `$1${REDACTED}`);
+}
+function parseRedacted(json) {
+  return JSON.parse(json, (_key, value) => typeof value === "string" ? redactSecrets(value) : value);
+}
 function stripPrivate(text) {
   let result = text;
   let start;
@@ -35,9 +42,33 @@ function stripPrivate(text) {
     }
     result = result.slice(0, start) + result.slice(end + "</private>".length);
   }
-  const stripped = result.trim();
+  const stripped = redactSecrets(result).trim();
   return stripped.length > 0 ? stripped : null;
 }
+var REDACTED = "[redacted]", SECRETS, BEARER, URL_PASSWORD, ENV_SECRET;
+var init_privacy = __esm(() => {
+  SECRETS = new RegExp([
+    "-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:[\\s\\S]*?-----END [A-Z ]{0,30}PRIVATE KEY-----|[\\s\\S]*)",
+    "(?<![A-Za-z0-9_-])(?:" + [
+      "sk-(?:ant|proj|svcacct|admin|or)-[A-Za-z0-9_-]{8,}",
+      "sk-[A-Za-z0-9]{20,}",
+      "[sr]k_(?:live|test)_[A-Za-z0-9]{8,}",
+      "gh[pousr]_[A-Za-z0-9]{12,}",
+      "github_pat_[A-Za-z0-9_]{12,}",
+      "glpat-[A-Za-z0-9_-]{12,}",
+      "(?:AKIA|ASIA)[0-9A-Z]{16}",
+      "npm_[A-Za-z0-9]{20,}",
+      "xox[abeoprs]-[A-Za-z0-9-]{10,}",
+      "AIza[A-Za-z0-9_-]{30,}",
+      "hf_[A-Za-z0-9]{20,}",
+      "ops_eyJ[A-Za-z0-9_-]{10,}",
+      "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}(?:\\.[A-Za-z0-9_-]*)?"
+    ].join("|") + ")"
+  ].join("|"), "g");
+  BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/-]{20,}=*/gi;
+  URL_PASSWORD = /\b([a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@"']{0,100}:)[^\s@/"']{1,200}(?=@)/gi;
+  ENV_SECRET = /\b([A-Z0-9_]{0,60}(?:API_?KEY|ACCESS_KEY|SECRET_KEY|PRIVATE_KEY|AUTH_KEY|SECRET|TOKEN|PASSWORD|PASSWD)\\?["']?\s{0,3}[=:]\s{0,3}\\?["']?)(?!op:\/\/|process\.|import\.|os\.)[^\s"'\\$<>{}()[\],;]{8,}/g;
+});
 
 // src/buffer.ts
 var exports_buffer = {};
@@ -767,7 +798,7 @@ function readTranscript(transcriptPath) {
       continue;
     let msg;
     try {
-      msg = JSON.parse(line);
+      msg = parseRedacted(line);
     } catch {
       idx++;
       continue;
@@ -788,6 +819,7 @@ function readTranscript(transcriptPath) {
 var init_transcript = __esm(() => {
   init_db();
   init_tokens();
+  init_privacy();
 });
 
 // src/hooks/stop.ts
@@ -913,7 +945,7 @@ async function main() {
     process.exit(0);
   try {
     const [{ stripPrivate }, { readScanCursor, writeScanCursor }] = await Promise.all([
-      Promise.resolve().then(() => exports_privacy),
+      Promise.resolve().then(() => (init_privacy(), exports_privacy)),
       Promise.resolve().then(() => (init_buffer(), exports_buffer))
     ]);
     let transcriptText = data.transcript ?? "";
