@@ -11,6 +11,7 @@ import { describe, test, expect } from "bun:test";
 import { win32 as winPath } from "path";
 import {
   diagnoseGitBash,
+  gitRootFromExe,
   renderGitBashWarning,
   realBashPath,
   bashRuns,
@@ -86,6 +87,14 @@ describe("diagnoseGitBash", () => {
       probe({ envPath: fromEnv, settingsPath: fromSettings, present: [fromEnv, fromSettings] }),
     );
     expect(d).toEqual({ status: "configured", path: fromEnv });
+  });
+});
+
+describe("gitRootFromExe", () => {
+  test("finds the same root from PowerShell and from inside Git Bash", () => {
+    for (const dir of ["cmd", "bin", "mingw64\\bin", "ucrt64\\bin", "clangarm64\\bin"]) {
+      expect(gitRootFromExe(`${GIT_ROOT}\\${dir}\\git.exe`)).toBe(GIT_ROOT);
+    }
   });
 });
 

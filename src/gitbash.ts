@@ -76,6 +76,16 @@ export function diagnoseGitBash(probe: GitBashProbe): GitBashDiagnosis {
 }
 
 /**
+ * Install root for a git.exe path. PowerShell and cmd find `<root>\cmd\git.exe`;
+ * inside Git Bash it is `<root>\ucrt64\bin\git.exe` (or mingw64, clangarm64…),
+ * one level deeper.
+ */
+export function gitRootFromExe(gitExe: string): string {
+  const parent = winPath.dirname(winPath.dirname(gitExe));
+  return /^(mingw|ucrt|clang)/i.test(winPath.basename(parent)) ? winPath.dirname(parent) : parent;
+}
+
+/**
  * Locate the Git for Windows install root by asking `where git` and walking up
  * out of the `cmd\` or `bin\` subdir that holds git.exe. Returns undefined if
  * git isn't on PATH or the lookup fails.
@@ -88,8 +98,7 @@ export function findGitRoot(): string | undefined {
       .map((s) => s.trim())
       .find(Boolean);
     if (!first) return undefined;
-    // e.g. C:\Program Files\Git\cmd\git.exe → C:\Program Files\Git
-    return winPath.dirname(winPath.dirname(first));
+    return gitRootFromExe(first);
   } catch {
     return undefined;
   }
