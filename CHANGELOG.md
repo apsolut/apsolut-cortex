@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.17.1] – 2026-12-24
+
+### Changed
+- The README and the npm description say what works with Codex, Antigravity, Grok and other MCP clients, and what is automatic only in Claude Code. Reference sections fold out.
+
+### Known limits
+- The replacement check sometimes retires a memory it should keep, such as an open to-do. `apsolut-cortex reinstate` brings it back.
+
 ## [0.17.0] – 2026-12-24
 
 ### Added

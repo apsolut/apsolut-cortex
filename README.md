@@ -6,18 +6,30 @@
 > ideally as a 1Password reference, or run [Ollama](docs/OLLAMA.md) locally.
 > Never commit a key.
 
-> **Persistent memory for Claude Code.** Corrections, decisions, and patterns that survive across sessions — so Claude stops repeating mistakes and forgetting what you decided last week.
+> **Persistent memory for coding agents.** Corrections, decisions, and patterns that survive across sessions. Automatic in Claude Code, and shared with Codex, Antigravity, Grok and other MCP clients.
 
 [![npm version](https://img.shields.io/npm/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
 [![node](https://img.shields.io/node/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
 [![license](https://img.shields.io/npm/l/apsolut-cortex)](LICENSE)
 
-Claude Code forgets everything between sessions. `apsolut-cortex` gives it a
-durable, local memory: it captures tool failures, decisions, and your
+Coding agents forget everything between sessions. `apsolut-cortex` gives them one
+durable, local memory per project. In Claude Code it captures tool failures, decisions, and your
 corrections as they happen, compresses them into concise memories at the end of
 each session, and injects the relevant ones back at the start of the next. All
 of it runs automatically through Claude Code hooks — install once, then forget
 it's there.
+
+Other assistants search and save in the same memory through MCP:
+
+| | Search and save | Automatic capture and session start |
+|---|---|---|
+| **Claude Code** | yes | yes |
+| **Codex, Antigravity** | yes, with `init --codex --agy` | not yet |
+| **Grok** | yes, reads the `.mcp.json` from `init` | untested |
+| **Other MCP clients** | yes, set up by hand | no |
+
+Without automatic capture, a memory is saved only when the assistant calls
+`memory_store`. Setup and limits: [Codex, Antigravity and Grok](docs/OTHER-TOOLS.md).
 
 Everything lives on your machine in a single SQLite-compatible database. Nothing
 leaves except what you send to the Anthropic API for session compression (and
@@ -70,6 +82,12 @@ apsolut-cortex init
 
 Restart Claude Code. Done.
 
+Using Codex or Antigravity in the project too?
+
+```bash
+apsolut-cortex init --codex --agy    # leave out the one you don't use
+```
+
 **Requirements**
 
 - **Node.js ≥ 20**
@@ -98,7 +116,7 @@ npm link
 
 ## Quick start
 
-After `init` and a restart, memory is fully automatic. To interact with it
+After `init` and a restart, memory is fully automatic in Claude Code. To interact with it
 directly, use the slash commands inside Claude Code:
 
 ```
@@ -138,7 +156,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 | **Visibility layer** | `export` writes one markdown file per memory to an Obsidian-browseable vault, with compiled index / by-category / by-project / health views. Auto-exports on session end. |
 | **Curation CLI** | `promote` / `demote` trust tiers, `tag` / `untag`, `grep`, and guarded single or bulk `delete` (every bulk delete previews and refuses without `--yes`). |
 | **Backup & restore** | Snapshot the DB on demand; restore writes a safety snapshot first. |
-| **MCP tools** | Six tools Claude can call directly (see [below](#mcp-tools)). |
+| **MCP tools** | Six tools any connected assistant can call directly (see [below](#mcp-tools)). |
 | **Cross-platform setup** | Works on macOS, Windows, and WSL2. `apsolut-cortex doctor` diagnoses why hooks aren't firing. |
 
 ### 🧪 Experimental
@@ -159,7 +177,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 
 ## How it works
 
-Everything is automatic. Hooks are registered **per project**, in
+This section describes Claude Code, where everything is automatic. Hooks are registered **per project**, in
 `.claude/settings.local.json` — they never fire in projects you haven't run
 `init` in. Each hook exits before loading its database client when the project
 has no `.apsolut-cortex/project.json`, so an uninitialised repository pays only
@@ -171,6 +189,9 @@ sessions and by the compressor, so an instruction stored inside a memory is
 never presented to Claude as a live directive.
 
 Hooks fire across the Claude Code session lifecycle:
+
+<details>
+<summary><b>What happens at session start, during the session and at the end</b></summary>
 
 **Session start**
 - Recap of the last session injected: what was done, what is unfinished, what comes next
@@ -199,17 +220,19 @@ Hooks fire across the Claude Code session lifecycle:
 - `PreCompact` event → safety capture before Claude Code compacts its own context; runs in the background (`asyncRewake`) on Claude Code ≥ 2.1.196 and wakes Claude if the capture fails
 - After compaction → `SessionStart` re-fires with `source: "compact"` and cortex re-injects the top corrections/decisions, so the post-compaction context isn't memory-blind
 
+</details>
+
 ---
 
 ## MCP tools
 
 These also work from [Codex, Antigravity and Grok](docs/OTHER-TOOLS.md).
 
-Tools Claude can call directly during a session:
+Tools the assistant can call directly during a session:
 
 | Tool | When |
 |------|------|
-| `memory_search(query)` | `/apsolut-recall`, or when Claude is uncertain |
+| `memory_search(query)` | `/apsolut-recall`, or when the assistant is uncertain |
 | `memory_store(content, category, tier, replaces?)` | After a decision or discovery |
 | `memory_rate(id, score)` | After using a retrieved memory (0–3) |
 | `memory_contradict(id, correction? \| replaced_by?)` | When a memory is wrong (deleted, with an optional correction) or outdated (`replaced_by` keeps it as history) |
@@ -223,6 +246,7 @@ Tools Claude can call directly during a session:
 **Setup**
 ```bash
 apsolut-cortex init             # set up memory for this project (full hook set, project-scoped)
+apsolut-cortex init --codex --agy   # also connect Codex and Antigravity
 apsolut-cortex install-hooks    # re-wire or repair the hook set (--global for machine-wide)
 apsolut-cortex doctor           # check project, hooks, MCP, DB, provider, Windows Git Bash
 apsolut-cortex uninstall        # remove hooks and MCP config (DB kept)
@@ -238,7 +262,9 @@ apsolut-cortex correct          # flag the most recent retrieval as a miss
 apsolut-cortex correct --with "the correct answer"   # …and store the fix as a new memory
 ```
 
-**Curation**
+<details>
+<summary><b>Curation: trust, tags, bring back, delete</b></summary>
+
 ```bash
 apsolut-cortex promote <id>             # walk trust tier up: observed → … → canonical
 apsolut-cortex demote <id>              # walk it back down
@@ -253,7 +279,11 @@ apsolut-cortex delete --grep <pattern> --yes
 # all bulk deletes show a preview and refuse without --yes
 ```
 
-**Ops**
+</details>
+
+<details>
+<summary><b>Maintenance: backup, restore, migrate, encryption</b></summary>
+
 ```bash
 apsolut-cortex migrate                  # apply pending schema migrations
 apsolut-cortex backup                   # consistent snapshot under ~/.apsolut-cortex/backup/
@@ -266,11 +296,17 @@ apsolut-cortex db re-encrypt            # dry-run encryption migration plan
 apsolut-cortex db re-encrypt --yes      # opt in to libSQL-native encryption at rest
 ```
 
-**Eval** *(maintainer-only, run from a cloned repo)*
+</details>
+
+<details>
+<summary><b>Eval (maintainers, from a cloned repo)</b></summary>
+
 ```bash
 apsolut-cortex eval run                 # score hybrid vs grep retrieval against golden.jsonl
 apsolut-cortex eval baseline            # snapshot scores for delta tracking
 ```
+
+</details>
 
 ---
 
@@ -349,6 +385,9 @@ nothing here: it is reached over HTTP, not through the environment.)
 
 ### With no provider at all
 
+<details>
+<summary><b>What happens to your data, and how to recover</b></summary>
+
 Nothing is lost and nothing is silently dropped:
 
 - observations and raw transcript keep accumulating in the database;
@@ -367,12 +406,17 @@ If you have just fixed a provider and do not want to wait out the cooldown:
 apsolut-cortex db reset-breaker
 ```
 
+</details>
+
 ---
 
 ## Configuration
 
 All env vars use the `APSOLUT_CORTEX_` prefix and have sane defaults — most
-people never set one. The five most commonly tweaked:
+people never set one.
+
+<details>
+<summary><b>The most commonly changed settings</b></summary>
 
 | Env var | Default | What it does |
 |---|---|---|
@@ -383,12 +427,17 @@ people never set one. The five most commonly tweaked:
 | `APSOLUT_CORTEX_DUPLICATE_THRESHOLD` | `0.92` | Cosine similarity floor for the dedup-on-insert check. |
 | `APSOLUT_CORTEX_SHADOW` | _(unset)_ | When truthy, retrieval logs to `~/.apsolut-cortex/logs/shadow.jsonl` without injecting. |
 
+</details>
+
 The full reference — every tuning variable, grouped by concern with descriptions
 and trade-offs — lives in **[docs/CONFIG.md](docs/CONFIG.md)**.
 
 ---
 
 ## Storage
+
+<details>
+<summary><b>Files on disk</b></summary>
 
 ```
 ~/.apsolut-cortex/
@@ -400,6 +449,8 @@ and trade-offs — lives in **[docs/CONFIG.md](docs/CONFIG.md)**.
   ├── buffer/         ← per-session compression lock
   └── backup/         ← manual + pre-encrypt + pre-restore snapshots
 ```
+
+</details>
 
 All projects share one DB, namespaced by project UUID. No data leaves your
 machine except what you send to the Anthropic API for session compression.
@@ -446,6 +497,9 @@ useful. Canonical memories never decay.
 
 ### Windows: hooks not firing?
 
+<details>
+<summary><b>Cause and fix</b></summary>
+
 Claude Code runs **all** command-type hooks through **Git Bash** on Windows —
 not cmd, not PowerShell, not WSL. It resolves the real bash at
 `<git>\usr\bin\bash.exe`. If that binary is missing, every hook (from cortex or
@@ -477,6 +531,8 @@ Run `apsolut-cortex doctor` to diagnose it — it **actually runs** your resolve
 bash (not just a file check), so it catches broken wrappers and prints the exact
 remedy; `init` warns at install time too.
 
+</details>
+
 ---
 
 ## Project status
@@ -498,8 +554,9 @@ ship but are still being hardened. In brief:
   captures everything.
 - **Search always answers.** There is no confidence cutoff yet, so `memory_search`
   returns its closest matches even when nothing relevant is stored.
-- **Automatic replacement — new.** Tested with a scripted model, not yet measured
-  with a real one. It never retires `proven` or `canonical` memories.
+- **Automatic replacement — new.** Measured with Claude Haiku on 22 made-up cases:
+  it finds nearly all replaced and repeated facts, but sometimes retires one it
+  should keep, such as an open to-do. `reinstate` brings those back. It never retires `proven` or `canonical` memories.
 - **Eval signal — small.** 35 hand-written queries and 24 dedup pairs. Hybrid search
   finds the answer in the top 5 for 93% of answerable queries, plain word matching
   for 73%. Enough to catch breakage, not to tune parameters.
