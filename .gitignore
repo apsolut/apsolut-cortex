@@ -41,3 +41,6 @@ graphify-out/
 # apsolut vault — private working notes, never committed or published
 .apsolut/
 .apsolut-agents/
+
+# Private agent instructions, point to the vault
+/AGENTS.md
