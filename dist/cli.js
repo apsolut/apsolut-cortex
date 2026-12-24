@@ -591,14 +591,14 @@ var init_paths = __esm(() => {
 });
 
 // src/db.ts
-import { existsSync as existsSync2, mkdirSync as mkdirSync2 } from "fs";
+import { existsSync as existsSync3, mkdirSync as mkdirSync3 } from "fs";
 async function getDb() {
   if (_db && _initialized)
     return _db;
-  if (!existsSync2(CORTEX_DIR))
-    mkdirSync2(CORTEX_DIR, { recursive: true });
-  if (!existsSync2(MODELS_DIR))
-    mkdirSync2(MODELS_DIR, { recursive: true });
+  if (!existsSync3(CORTEX_DIR))
+    mkdirSync3(CORTEX_DIR, { recursive: true });
+  if (!existsSync3(MODELS_DIR))
+    mkdirSync3(MODELS_DIR, { recursive: true });
   if (!_db) {
     const { createClient } = await import("@libsql/client");
     let key = null;
@@ -853,7 +853,7 @@ var init_db = __esm(() => {
 
 // src/launch.ts
 import { execFileSync as execFileSync2, spawn } from "child_process";
-import { existsSync as existsSync9, readFileSync as readFileSync5 } from "fs";
+import { existsSync as existsSync10, readFileSync as readFileSync6 } from "fs";
 import { delimiter, join as join6 } from "path";
 function keyFromEnvText(text) {
   for (const line of text.split(/\r?\n/)) {
@@ -871,8 +871,8 @@ function resolveKey(envFiles) {
   for (const file of envFiles) {
     if (value)
       break;
-    if (existsSync9(file))
-      value = keyFromEnvText(readFileSync5(file, "utf-8"));
+    if (existsSync10(file))
+      value = keyFromEnvText(readFileSync6(file, "utf-8"));
   }
   if (!value) {
     throw new Error(`no ${KEY_VAR} found. Set it, or a 1Password op:// reference, in ${envFiles[0]}`);
@@ -895,7 +895,7 @@ function findClaude() {
   const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
   for (const name of ["claude.exe", "claude.cmd"]) {
     for (const dir of dirs)
-      if (existsSync9(join6(dir, name)))
+      if (existsSync10(join6(dir, name)))
         return join6(dir, name);
   }
   throw new Error("`claude` is not on PATH");
@@ -923,13 +923,13 @@ var init_launch = () => {};
 
 // src/cli.ts
 import {
-  existsSync as existsSync10,
-  mkdirSync as mkdirSync7,
-  readFileSync as readFileSync6,
+  existsSync as existsSync11,
+  mkdirSync as mkdirSync8,
+  readFileSync as readFileSync7,
   rmSync,
-  writeFileSync as writeFileSync5
+  writeFileSync as writeFileSync6
 } from "fs";
-import { join as join7, resolve, dirname as dirname4, sep } from "path";
+import { join as join7, resolve, dirname as dirname5, sep } from "path";
 import { homedir as homedir4 } from "os";
 import { fileURLToPath, pathToFileURL } from "url";
 
@@ -1035,25 +1035,144 @@ function findRegisteredHooks(scopes) {
   return out;
 }
 
+// src/agent-setup.ts
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "fs";
+import { dirname as dirname2 } from "path";
+var NAME = "apsolut-cortex";
+var MARK_START = `<!-- ${NAME}:start -->`;
+var MARK_END = `<!-- ${NAME}:end -->`;
+var INSTRUCTIONS = `${MARK_START}
+## Project memory
+
+If the apsolut-cortex \`memory_*\` tools are available, this project has a memory shared between assistants:
+
+- At the start of a task, call \`memory_search\` for related decisions and corrections.
+- When a decision is made or you are corrected, call \`memory_store\`.
+- If a new fact replaces an old one, pass the old memory's id in \`replaces\`.
+${MARK_END}`;
+function read(path) {
+  return existsSync2(path) ? readFileSync2(path, "utf-8") : "";
+}
+function write(path, content) {
+  mkdirSync2(dirname2(path), { recursive: true });
+  writeFileSync2(path, content);
+}
+function append(text, block) {
+  const before = text.trimEnd();
+  return before ? `${before}
+
+${block}
+` : `${block}
+`;
+}
+function parseServers(path) {
+  const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+  try {
+    const config = JSON.parse(read(path).trim() || "{}");
+    if (!isObject(config))
+      return null;
+    const servers = config.mcpServers ?? {};
+    return isObject(servers) ? { config, servers } : null;
+  } catch {
+    return null;
+  }
+}
+function writeMcpJson(path, server) {
+  const parsed = parseServers(path);
+  if (!parsed)
+    return false;
+  parsed.config.mcpServers = { ...parsed.servers, [NAME]: server };
+  write(path, JSON.stringify(parsed.config, null, 2));
+  return true;
+}
+function removeMcpJson(path) {
+  const parsed = parseServers(path);
+  if (!parsed || !(NAME in parsed.servers))
+    return false;
+  delete parsed.servers[NAME];
+  write(path, JSON.stringify(parsed.config, null, 2));
+  return true;
+}
+function withoutCodexTable(toml) {
+  let ours = false;
+  return toml.split(`
+`).filter((line) => {
+    const header = line.match(/^\s*\[+\s*([^\]]+?)\s*\]/)?.[1];
+    if (header)
+      ours = header === `mcp_servers.${NAME}` || header.startsWith(`mcp_servers.${NAME}.`);
+    return !ours;
+  }).join(`
+`);
+}
+function codexTable(server) {
+  const slashes = (s) => JSON.stringify(s.replaceAll("\\", "/"));
+  const env = Object.entries(server.env).map(([k, v]) => `${k} = ${slashes(v)}`).join(", ");
+  return `[mcp_servers.${NAME}]
+command = ${slashes(server.command)}
+args = [${server.args.map(slashes).join(", ")}]
+env = { ${env} }`;
+}
+function writeCodexConfig(path, server) {
+  const rest = withoutCodexTable(read(path));
+  const configuredElsewhere = rest.split(`
+`).some((l) => !l.trim().startsWith("#") && /^[^=]*apsolut-cortex/.test(l));
+  const inlineServers = rest.split(`
+`).some((l) => /^\s*mcp_servers\s*=/.test(l));
+  if (configuredElsewhere || inlineServers)
+    return false;
+  write(path, append(rest, codexTable(server)));
+  return true;
+}
+function removeCodexConfig(path) {
+  const before = read(path);
+  const after = withoutCodexTable(before);
+  if (after === before)
+    return false;
+  write(path, after.trim() ? `${after.trimEnd()}
+` : "");
+  return true;
+}
+function splitInstructions(text) {
+  const start = text.indexOf(MARK_START);
+  const end = text.indexOf(MARK_END, start);
+  return start < 0 || end < 0 ? null : [text.slice(0, start), text.slice(end + MARK_END.length)];
+}
+function writeInstructions(path) {
+  const text = read(path);
+  const around = splitInstructions(text);
+  write(path, around ? around[0] + INSTRUCTIONS + around[1] : append(text, INSTRUCTIONS));
+}
+function removeInstructions(path) {
+  const around = splitInstructions(read(path));
+  if (!around)
+    return false;
+  const rest = [around[0].trimEnd(), around[1].trim()].filter(Boolean).join(`
+
+`);
+  write(path, rest ? `${rest}
+` : "");
+  return true;
+}
+
 // src/registry.ts
 init_db();
-import { existsSync as existsSync3, mkdirSync as mkdirSync3, readFileSync as readFileSync2, writeFileSync as writeFileSync2, renameSync } from "fs";
-import { dirname as dirname2 } from "path";
+import { existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync3, writeFileSync as writeFileSync3, renameSync } from "fs";
+import { dirname as dirname3 } from "path";
 function readRegistry() {
-  if (!existsSync3(REGISTRY_PATH))
+  if (!existsSync4(REGISTRY_PATH))
     return { projects: {} };
   try {
-    return JSON.parse(readFileSync2(REGISTRY_PATH, "utf-8"));
+    return JSON.parse(readFileSync3(REGISTRY_PATH, "utf-8"));
   } catch {
     return { projects: {} };
   }
 }
 function writeRegistry(reg) {
-  const dir = dirname2(REGISTRY_PATH);
-  if (!existsSync3(dir))
-    mkdirSync3(dir, { recursive: true });
+  const dir = dirname3(REGISTRY_PATH);
+  if (!existsSync4(dir))
+    mkdirSync4(dir, { recursive: true });
   const tmp = REGISTRY_PATH + ".tmp";
-  writeFileSync2(tmp, JSON.stringify(reg, null, 2));
+  writeFileSync3(tmp, JSON.stringify(reg, null, 2));
   renameSync(tmp, REGISTRY_PATH);
 }
 function registerProject(id, name, path) {
@@ -1067,9 +1186,9 @@ init_db();
 init_runner();
 
 // src/logs.ts
-import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync3, renameSync as renameSync2, statSync, unlinkSync } from "fs";
+import { appendFileSync, existsSync as existsSync5, mkdirSync as mkdirSync5, readFileSync as readFileSync4, renameSync as renameSync2, statSync, unlinkSync } from "fs";
 import { homedir as homedir2 } from "os";
-import { dirname as dirname3, join as join2 } from "path";
+import { dirname as dirname4, join as join2 } from "path";
 
 // src/privacy.ts
 var REDACTED = "[redacted]";
@@ -1120,21 +1239,21 @@ var CORRECTIONS_PATH = join2(LOGS_DIR, "corrections.jsonl");
 var SHADOW_PATH = join2(LOGS_DIR, "shadow.jsonl");
 function rotateIfLarge(path) {
   try {
-    if (!existsSync4(path))
+    if (!existsSync5(path))
       return;
     if (statSync(path).size < MAX_LOG_BYTES)
       return;
     const previous = `${path}.1`;
-    if (existsSync4(previous))
+    if (existsSync5(previous))
       unlinkSync(previous);
     renameSync2(path, previous);
   } catch {}
 }
 function appendJsonl(path, entry) {
   try {
-    const dir = dirname3(path);
-    if (!existsSync4(dir))
-      mkdirSync4(dir, { recursive: true });
+    const dir = dirname4(path);
+    if (!existsSync5(dir))
+      mkdirSync5(dir, { recursive: true });
     rotateIfLarge(path);
     const line = JSON.stringify(entry, (_key, v) => typeof v === "string" ? redactSecrets(v) : v);
     appendFileSync(path, line + `
@@ -1148,9 +1267,9 @@ function logCorrection(entry) {
   appendJsonl(CORRECTIONS_PATH, entry);
 }
 function getLastRetrieval() {
-  if (!existsSync4(RETRIEVALS_PATH))
+  if (!existsSync5(RETRIEVALS_PATH))
     return null;
-  const text = readFileSync3(RETRIEVALS_PATH, "utf-8");
+  const text = readFileSync4(RETRIEVALS_PATH, "utf-8");
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length === 0)
     return null;
@@ -1187,8 +1306,8 @@ init_db();
 init_runner();
 import {
   copyFileSync,
-  existsSync as existsSync5,
-  mkdirSync as mkdirSync5,
+  existsSync as existsSync6,
+  mkdirSync as mkdirSync6,
   readdirSync,
   renameSync as renameSync3,
   statSync as statSync2,
@@ -1238,11 +1357,11 @@ function timestamp() {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 }
 function ensureBackupDir() {
-  if (!existsSync5(BACKUP_DIR))
-    mkdirSync5(BACKUP_DIR, { recursive: true });
+  if (!existsSync6(BACKUP_DIR))
+    mkdirSync6(BACKUP_DIR, { recursive: true });
 }
 async function snapshot(label = "manual") {
-  if (!existsSync5(DB_PATH)) {
+  if (!existsSync6(DB_PATH)) {
     throw new Error(`[apsolut-cortex] no DB at ${DB_PATH} — nothing to back up`);
   }
   ensureBackupDir();
@@ -1253,11 +1372,11 @@ async function snapshot(label = "manual") {
 async function snapshotFrom(db, sourcePath, dest) {
   try {
     await db.execute({ sql: "VACUUM INTO ?", args: [dest] });
-    if (existsSync5(dest))
+    if (existsSync6(dest))
       return dest;
     throw new Error("VACUUM INTO produced no file");
   } catch (e) {
-    if (existsSync5(dest)) {
+    if (existsSync6(dest)) {
       try {
         unlinkSync2(dest);
       } catch {}
@@ -1266,14 +1385,14 @@ async function snapshotFrom(db, sourcePath, dest) {
 `);
     copyFileSync(sourcePath, dest);
     const wal = `${sourcePath}-wal`;
-    if (existsSync5(wal)) {
+    if (existsSync6(wal)) {
       copyFileSync(wal, `${dest}-wal`);
     }
     return dest;
   }
 }
 function listBackups() {
-  if (!existsSync5(BACKUP_DIR))
+  if (!existsSync6(BACKUP_DIR))
     return [];
   return readdirSync(BACKUP_DIR).filter((f) => f.endsWith(".db")).map((f) => {
     const path = join3(BACKUP_DIR, f);
@@ -1282,26 +1401,26 @@ function listBackups() {
   }).sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
 }
 async function restore(snapshotPath) {
-  if (!existsSync5(snapshotPath)) {
+  if (!existsSync6(snapshotPath)) {
     throw new Error(`[apsolut-cortex] snapshot not found: ${snapshotPath}`);
   }
   let safetyBackup = null;
-  if (existsSync5(DB_PATH)) {
+  if (existsSync6(DB_PATH)) {
     safetyBackup = await snapshot("pre-restore");
   }
   const tmp = `${DB_PATH}.restoring`;
   copyFileSync(snapshotPath, tmp);
   for (const ext of ["-wal", "-shm"]) {
     const sidecar = `${DB_PATH}${ext}`;
-    if (existsSync5(sidecar)) {
+    if (existsSync6(sidecar)) {
       try {
         unlinkSync2(sidecar);
       } catch {}
     }
   }
-  if (existsSync5(DB_PATH)) {
+  if (existsSync6(DB_PATH)) {
     let attempts = 0;
-    while (existsSync5(DB_PATH) && attempts < 10) {
+    while (existsSync6(DB_PATH) && attempts < 10) {
       try {
         unlinkSync2(DB_PATH);
         break;
@@ -1314,7 +1433,7 @@ async function restore(snapshotPath) {
   }
   renameSync3(tmp, DB_PATH);
   const snapshotWal = `${snapshotPath}-wal`;
-  if (existsSync5(snapshotWal)) {
+  if (existsSync6(snapshotWal)) {
     try {
       copyFileSync(snapshotWal, `${DB_PATH}-wal`);
     } catch {}
@@ -1354,11 +1473,11 @@ async function copyTable(src, dst, table) {
   return rows.rows.length;
 }
 async function reencryptPathToKey(sourcePath, encryptionKey) {
-  if (!existsSync5(sourcePath)) {
+  if (!existsSync6(sourcePath)) {
     throw new Error(`[apsolut-cortex] no DB at ${sourcePath} — cannot re-encrypt`);
   }
   const newPath = `${sourcePath}.new`;
-  if (existsSync5(newPath))
+  if (existsSync6(newPath))
     unlinkSync2(newPath);
   const src = createClient({ url: `file:${sourcePath}` });
   let dst = null;
@@ -1378,7 +1497,7 @@ async function reencryptPathToKey(sourcePath, encryptionKey) {
     try {
       src.close();
     } catch {}
-    if (existsSync5(newPath)) {
+    if (existsSync6(newPath)) {
       try {
         unlinkSync2(newPath);
       } catch {}
@@ -1393,7 +1512,7 @@ async function reencryptPathToKey(sourcePath, encryptionKey) {
   } catch {}
   for (const ext of ["-wal", "-shm"]) {
     const sidecar = `${sourcePath}${ext}`;
-    if (existsSync5(sidecar)) {
+    if (existsSync6(sidecar)) {
       try {
         await unlinkRetry(sidecar);
       } catch {}
@@ -1415,11 +1534,11 @@ init_keyring();
 // src/export.ts
 init_db();
 import {
-  existsSync as existsSync6,
-  mkdirSync as mkdirSync6,
+  existsSync as existsSync7,
+  mkdirSync as mkdirSync7,
   readdirSync as readdirSync2,
   unlinkSync as unlinkSync3,
-  writeFileSync as writeFileSync3
+  writeFileSync as writeFileSync4
 } from "fs";
 import { join as join4 } from "path";
 var OBSIDIAN_DIR = join4(CORTEX_DIR, "obsidian");
@@ -1637,10 +1756,10 @@ async function exportVault(db, opts = {}) {
   const memoriesDir = join4(vaultDir, "memories");
   const indexPath = join4(vaultDir, "index.md");
   const projectIdFilter = opts.projectIdFilter;
-  if (!existsSync6(vaultDir))
-    mkdirSync6(vaultDir, { recursive: true });
-  if (!existsSync6(memoriesDir))
-    mkdirSync6(memoriesDir, { recursive: true });
+  if (!existsSync7(vaultDir))
+    mkdirSync7(vaultDir, { recursive: true });
+  if (!existsSync7(memoriesDir))
+    mkdirSync7(memoriesDir, { recursive: true });
   const projects = await db.execute("SELECT id, name FROM projects");
   const projectName = new Map;
   for (const r of projects.rows) {
@@ -1671,7 +1790,7 @@ async function exportVault(db, opts = {}) {
     const fname = memoryFilename(m, pName);
     wantedFiles.add(fname);
     const tags = tagsByMemory.get(m.id) ?? [];
-    writeFileSync3(join4(memoriesDir, fname), memoryFile(m, pName, tags));
+    writeFileSync4(join4(memoriesDir, fname), memoryFile(m, pName, tags));
   }
   let removed = 0;
   if (!projectIdFilter) {
@@ -1688,10 +1807,10 @@ async function exportVault(db, opts = {}) {
   if (!projectIdFilter) {
     const byCategoryDir = join4(vaultDir, "by-category");
     const byProjectDir = join4(vaultDir, "by-project");
-    if (!existsSync6(byCategoryDir))
-      mkdirSync6(byCategoryDir, { recursive: true });
-    if (!existsSync6(byProjectDir))
-      mkdirSync6(byProjectDir, { recursive: true });
+    if (!existsSync7(byCategoryDir))
+      mkdirSync7(byCategoryDir, { recursive: true });
+    if (!existsSync7(byProjectDir))
+      mkdirSync7(byProjectDir, { recursive: true });
     const byCategory = new Map;
     for (const m of current) {
       if (!byCategory.has(m.category))
@@ -1702,7 +1821,7 @@ async function exportVault(db, opts = {}) {
     for (const [cat, ms] of byCategory) {
       const fname = `${cat}.md`;
       wantedCategory.add(fname);
-      writeFileSync3(join4(byCategoryDir, fname), categoryPage(cat, ms, (id) => projectName.get(id) ?? "unknown"));
+      writeFileSync4(join4(byCategoryDir, fname), categoryPage(cat, ms, (id) => projectName.get(id) ?? "unknown"));
     }
     for (const f of readdirSync2(byCategoryDir).filter((x) => x.endsWith(".md"))) {
       if (!wantedCategory.has(f)) {
@@ -1716,7 +1835,7 @@ async function exportVault(db, opts = {}) {
       const safe = pName.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
       const fname = `${safe}.md`;
       wantedProject.add(fname);
-      writeFileSync3(join4(byProjectDir, fname), projectPage(pName, ms));
+      writeFileSync4(join4(byProjectDir, fname), projectPage(pName, ms));
     }
     for (const f of readdirSync2(byProjectDir).filter((x) => x.endsWith(".md"))) {
       if (!wantedProject.has(f)) {
@@ -1725,10 +1844,10 @@ async function exportVault(db, opts = {}) {
         } catch {}
       }
     }
-    writeFileSync3(join4(vaultDir, "_health.md"), healthPage(current, (id) => projectName.get(id) ?? "unknown"));
+    writeFileSync4(join4(vaultDir, "_health.md"), healthPage(current, (id) => projectName.get(id) ?? "unknown"));
   }
   if (!projectIdFilter) {
-    writeFileSync3(indexPath, indexFile(byProject));
+    writeFileSync4(indexPath, indexFile(byProject));
   }
   return {
     memories_written: memories.length,
@@ -1739,7 +1858,7 @@ async function exportVault(db, opts = {}) {
 
 // src/compress.ts
 init_validate();
-import { existsSync as existsSync7, readFileSync as readFileSync4, writeFileSync as writeFileSync4, renameSync as renameSync4 } from "fs";
+import { existsSync as existsSync8, readFileSync as readFileSync5, writeFileSync as writeFileSync5, renameSync as renameSync4 } from "fs";
 import { join as join5 } from "path";
 import { homedir as homedir3 } from "os";
 init_config();
@@ -1747,15 +1866,15 @@ var BREAKER_PATH = join5(homedir3(), ".apsolut-cortex", "compression-state.json"
 var COOLDOWN_MS = 60 * 60 * 1000;
 function readBreaker() {
   try {
-    if (existsSync7(BREAKER_PATH))
-      return JSON.parse(readFileSync4(BREAKER_PATH, "utf-8"));
+    if (existsSync8(BREAKER_PATH))
+      return JSON.parse(readFileSync5(BREAKER_PATH, "utf-8"));
   } catch {}
   return { failures: 0, lastFailure: 0 };
 }
 function writeBreaker(state) {
   try {
     const tmp = BREAKER_PATH + ".tmp";
-    writeFileSync4(tmp, JSON.stringify(state));
+    writeFileSync5(tmp, JSON.stringify(state));
     renameSync4(tmp, BREAKER_PATH);
   } catch {}
 }
@@ -1773,7 +1892,7 @@ function clearBreaker() {
 
 // src/gitbash.ts
 import { execFileSync } from "child_process";
-import { existsSync as existsSync8 } from "fs";
+import { existsSync as existsSync9 } from "fs";
 import { win32 as winPath } from "path";
 var FULL_GIT_URL = "https://git-scm.com/download/win";
 var FULL_GIT_WINGET = "winget install --id Git.Git -e --source winget";
@@ -1821,7 +1940,7 @@ function gatherGitBashProbe(settingsEnvPath) {
     envPath: process.env.CLAUDE_CODE_GIT_BASH_PATH,
     settingsPath: settingsEnvPath,
     gitRoot: isWindows ? findGitRoot() : undefined,
-    exists: existsSync8
+    exists: existsSync9
   };
 }
 function renderGitBashWarning(diag, paint = (s) => s) {
@@ -1975,13 +2094,16 @@ async function applyDeletion(db, filters) {
 
 // src/cli.ts
 var __filename2 = fileURLToPath(import.meta.url);
-var __dirname2 = dirname4(__filename2);
+var __dirname2 = dirname5(__filename2);
 var PACKAGE_ROOT = resolve(__dirname2, "..");
 var IS_DIST = __dirname2.endsWith("dist") || __dirname2.includes(`${sep}dist${sep}`);
-var PKG_VERSION = JSON.parse(readFileSync6(join7(PACKAGE_ROOT, "package.json"), "utf-8")).version;
+var PKG_VERSION = JSON.parse(readFileSync7(join7(PACKAGE_ROOT, "package.json"), "utf-8")).version;
 var PROJECT_ROOT = process.cwd();
 var CLAUDE_SETTINGS = join7(homedir4(), ".claude", "settings.json");
 var MCP_JSON = join7(PROJECT_ROOT, ".mcp.json");
+var CODEX_CONFIG = join7(PROJECT_ROOT, ".codex", "config.toml");
+var AGY_CONFIG = join7(PROJECT_ROOT, ".agents", "mcp_config.json");
+var AGENTS_MD = join7(PROJECT_ROOT, "AGENTS.md");
 var PROJECT_APSOLUT = join7(PROJECT_ROOT, ".apsolut-cortex");
 var PROJECT_CONFIG = join7(PROJECT_APSOLUT, "project.json");
 var PROJECT_CLAUDE_DIR = join7(PROJECT_ROOT, ".claude");
@@ -1990,7 +2112,7 @@ var PROJECT_SETTINGS = join7(PROJECT_CLAUDE_DIR, "settings.json");
 var cmd = process.argv[2];
 switch (cmd) {
   case "init":
-    await init();
+    await init(process.argv.slice(3));
     break;
   case "status":
     await status();
@@ -2113,31 +2235,37 @@ switch (cmd) {
 }
 async function runHook(name) {
   const hookPath = IS_DIST ? join7(PACKAGE_ROOT, "scripts", `${name}.js`) : join7(__dirname2, "hooks", `${name}.ts`);
-  if (!existsSync10(hookPath)) {
+  if (!existsSync11(hookPath)) {
     process.stderr.write(`[apsolut-cortex] hook not found: ${hookPath}
 `);
     process.exit(0);
   }
   await import(pathToFileURL(hookPath).href);
 }
-async function init() {
+async function init(args) {
+  const unknown = args.filter((a) => a !== "--codex" && a !== "--agy");
+  if (unknown.length > 0) {
+    console.error(`[apsolut-cortex] Unknown option: ${unknown.join(" ")}. Usage: apsolut-cortex init [--codex] [--agy]`);
+    process.exitCode = 1;
+    return;
+  }
   console.log(`
 [apsolut-cortex] init
 `);
-  if (!existsSync10(PROJECT_APSOLUT)) {
-    mkdirSync7(PROJECT_APSOLUT, { recursive: true });
+  if (!existsSync11(PROJECT_APSOLUT)) {
+    mkdirSync8(PROJECT_APSOLUT, { recursive: true });
   }
   let projectId;
   let projectName;
-  if (existsSync10(PROJECT_CONFIG)) {
-    const existing = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
+  if (existsSync11(PROJECT_CONFIG)) {
+    const existing = JSON.parse(readFileSync7(PROJECT_CONFIG, "utf-8"));
     projectId = existing.id;
     projectName = existing.name;
     console.log(`[apsolut-cortex] ✓ Project already initialised: ${projectName}`);
   } else {
     projectId = crypto.randomUUID();
     projectName = PROJECT_ROOT.split(/[\\/]/).filter(Boolean).pop() ?? "project";
-    writeFileSync5(PROJECT_CONFIG, JSON.stringify({
+    writeFileSync6(PROJECT_CONFIG, JSON.stringify({
       id: projectId,
       name: projectName,
       created_at: new Date().toISOString()
@@ -2151,21 +2279,27 @@ async function init() {
   const mcpServerPath = IS_DIST ? join7(__dirname2, "mcp", "server.js") : join7(__dirname2, "mcp", "server.ts");
   const mcpCommand = IS_DIST ? "node" : "bun";
   const mcpArgs = [mcpServerPath];
-  let mcp = {};
-  if (existsSync10(MCP_JSON)) {
-    try {
-      mcp = JSON.parse(readFileSync6(MCP_JSON, "utf-8"));
-    } catch {}
-  }
-  const servers = mcp.mcpServers ?? {};
-  servers["apsolut-cortex"] = {
-    command: mcpCommand,
-    args: mcpArgs,
-    env: { APSOLUT_PROJECT_PATH: PROJECT_ROOT }
+  const server = { command: mcpCommand, args: mcpArgs, env: { APSOLUT_PROJECT_PATH: PROJECT_ROOT } };
+  const report = (ok, file, byHand) => {
+    if (ok)
+      return console.log(`[apsolut-cortex] ✓ Written ${file}`);
+    console.log(`[apsolut-cortex] ✗ ${file} has a form init cannot edit safely, so it was left alone. Add this yourself:
+
+${byHand}
+`);
+    process.exitCode = 1;
   };
-  mcp.mcpServers = servers;
-  writeFileSync5(MCP_JSON, JSON.stringify(mcp, null, 2));
-  console.log(`[apsolut-cortex] ✓ Written .mcp.json`);
+  const asJson = JSON.stringify({ mcpServers: { "apsolut-cortex": server } }, null, 2);
+  report(writeMcpJson(MCP_JSON, server), ".mcp.json", asJson);
+  if (args.includes("--codex"))
+    report(writeCodexConfig(CODEX_CONFIG, server), ".codex/config.toml", codexTable(server));
+  if (args.includes("--agy"))
+    report(writeMcpJson(AGY_CONFIG, server), ".agents/mcp_config.json", asJson);
+  if (args.length > 0) {
+    writeInstructions(AGENTS_MD);
+    console.log("[apsolut-cortex] ✓ Added the memory instructions to AGENTS.md");
+    console.log("[apsolut-cortex]   Trust this folder in each tool. The config files hold paths from this machine: keep them out of git.");
+  }
   const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join7(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
   const hookEntries = buildHookEntries(hookCmd);
   const written = writeHooks(PROJECT_SETTINGS_LOCAL, hookEntries);
@@ -2184,13 +2318,13 @@ async function init() {
   const SKILL_NAMES = ["apsolut-recall", "apsolut-store", "apsolut-status", "apsolut-forget"];
   const skillsSource = join7(PACKAGE_ROOT, "skills");
   const skillsTarget = join7(homedir4(), ".claude", "skills");
-  if (!existsSync10(skillsTarget))
-    mkdirSync7(skillsTarget, { recursive: true });
+  if (!existsSync11(skillsTarget))
+    mkdirSync8(skillsTarget, { recursive: true });
   const OLD_SKILL_NAMES = ["remember", "store", "status", "forget"];
   for (const old of OLD_SKILL_NAMES) {
     const oldSkill = join7(skillsTarget, old, "SKILL.md");
-    if (existsSync10(oldSkill)) {
-      const content = readFileSync6(oldSkill, "utf-8");
+    if (existsSync11(oldSkill)) {
+      const content = readFileSync7(oldSkill, "utf-8");
       if (content.includes("memory_")) {
         rmSync(join7(skillsTarget, old), { recursive: true, force: true });
       }
@@ -2201,22 +2335,22 @@ async function init() {
     const src = join7(skillsSource, name, "SKILL.md");
     const destDir = join7(skillsTarget, name);
     const dest = join7(destDir, "SKILL.md");
-    if (!existsSync10(src))
+    if (!existsSync11(src))
       continue;
-    const srcContent = readFileSync6(src, "utf-8");
-    if (existsSync10(dest) && readFileSync6(dest, "utf-8") === srcContent)
+    const srcContent = readFileSync7(src, "utf-8");
+    if (existsSync11(dest) && readFileSync7(dest, "utf-8") === srcContent)
       continue;
-    if (!existsSync10(destDir))
-      mkdirSync7(destDir, { recursive: true });
-    writeFileSync5(dest, srcContent);
+    if (!existsSync11(destDir))
+      mkdirSync8(destDir, { recursive: true });
+    writeFileSync6(dest, srcContent);
     skillsCopied++;
   }
   console.log(skillsCopied > 0 ? `[apsolut-cortex] ✓ Copied ${skillsCopied} skills to ~/.claude/skills/ (/${SKILL_NAMES.join(", /")})` : `[apsolut-cortex] ✓ Skills already installed`);
   const gitignore = join7(PROJECT_ROOT, ".gitignore");
-  if (existsSync10(gitignore)) {
-    const content = readFileSync6(gitignore, "utf-8");
+  if (existsSync11(gitignore)) {
+    const content = readFileSync7(gitignore, "utf-8");
     if (!content.includes(".apsolut-cortex/")) {
-      writeFileSync5(gitignore, content + `
+      writeFileSync6(gitignore, content + `
 # apsolut-cortex
 .apsolut-cortex/
 `);
@@ -2272,9 +2406,9 @@ async function doctor() {
 [apsolut-cortex] doctor · v${PKG_VERSION}
 `);
   let project = null;
-  if (existsSync10(PROJECT_CONFIG)) {
+  if (existsSync11(PROJECT_CONFIG)) {
     try {
-      project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
+      project = JSON.parse(readFileSync7(PROJECT_CONFIG, "utf-8"));
     } catch {}
   }
   if (project?.id) {
@@ -2318,7 +2452,7 @@ async function doctor() {
     console.log(`${y("⚠")} No apsolut-cortex entry in .mcp.json — Claude has no memory_* tools here.`);
     console.log(`    Fix: apsolut-cortex init`);
   }
-  if (!existsSync10(DB_PATH)) {
+  if (!existsSync11(DB_PATH)) {
     console.log(`${y("⚠")} No database yet at ${DB_PATH} (created on first hook run).`);
   } else if (project?.id) {
     try {
@@ -2357,7 +2491,7 @@ async function doctor() {
       console.log(`    Fixed the provider already? Clear it: apsolut-cortex db reset-breaker`);
     }
   }
-  if (existsSync10(DB_PATH) && project?.id) {
+  if (existsSync11(DB_PATH) && project?.id) {
     try {
       const db = await getDb();
       const missing = await countMemoriesMissingEmbedding(db, project.id);
@@ -2422,11 +2556,11 @@ async function doctor() {
   console.log("");
 }
 async function status() {
-  if (!existsSync10(PROJECT_CONFIG)) {
+  if (!existsSync11(PROJECT_CONFIG)) {
     console.log("[apsolut-cortex] No project found. Run: apsolut-cortex init");
     process.exit(1);
   }
-  const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
+  const project = JSON.parse(readFileSync7(PROJECT_CONFIG, "utf-8"));
   const db = await getDb();
   const totalResult = await db.execute({
     sql: "SELECT COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL",
@@ -2595,11 +2729,11 @@ async function demoteCmd(id) {
 async function reinstateCmd(id) {
   const db = await getDb();
   if (!id) {
-    if (!existsSync10(PROJECT_CONFIG)) {
+    if (!existsSync11(PROJECT_CONFIG)) {
       console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init");
       return;
     }
-    const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
+    const project = JSON.parse(readFileSync7(PROJECT_CONFIG, "utf-8"));
     const replaced = await listReplaced(db, project.id);
     console.log(`[apsolut-cortex] ${replaced.length} replaced memories in ${project.name}. Bring one back with: apsolut-cortex reinstate <memory-id>`);
     for (const r of replaced) {
@@ -2646,12 +2780,12 @@ async function grepCmd(args) {
     console.log("[apsolut-cortex] usage: apsolut-cortex grep <pattern>");
     return;
   }
-  if (!existsSync10(PROJECT_CONFIG)) {
+  if (!existsSync11(PROJECT_CONFIG)) {
     console.log("[apsolut-cortex] No project here. Run: apsolut-cortex init");
     process.exitCode = 1;
     return;
   }
-  const project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
+  const project = JSON.parse(readFileSync7(PROJECT_CONFIG, "utf-8"));
   const db = await getDb();
   const hits = await grepMemories(db, project.id, pattern, 50);
   if (hits.length === 0) {
@@ -2746,7 +2880,7 @@ async function installHooksCmd(args) {
   console.log(`[apsolut-cortex]   Restart any open Claude Code session for the new hooks to apply.`);
 }
 async function exportCmd() {
-  if (!existsSync10(DB_PATH)) {
+  if (!existsSync11(DB_PATH)) {
     console.log(`[apsolut-cortex] No database at ${DB_PATH} — nothing to export yet.`);
     process.exitCode = 1;
     return;
@@ -2760,7 +2894,7 @@ async function exportCmd() {
   console.log(`[apsolut-cortex]   Open ${OBSIDIAN_DIR} as an Obsidian vault to browse.`);
 }
 async function backupCmd() {
-  if (!existsSync10(DB_PATH)) {
+  if (!existsSync11(DB_PATH)) {
     console.log(`[apsolut-cortex] No database at ${DB_PATH} — nothing to back up yet.`);
     process.exitCode = 1;
     return;
@@ -2796,7 +2930,7 @@ async function restoreCmd(target, args) {
 [apsolut-cortex] Restore one with: apsolut-cortex restore <path> --yes`);
     return;
   }
-  if (!existsSync10(target)) {
+  if (!existsSync11(target)) {
     console.log(`[apsolut-cortex] Snapshot not found: ${target}`);
     console.log(`[apsolut-cortex] Run \`apsolut-cortex restore\` with no arguments to list snapshots.`);
     process.exitCode = 1;
@@ -2823,9 +2957,9 @@ async function restoreCmd(target, args) {
 async function reembedCmd(args) {
   const allProjects = args.includes("--all");
   let project = null;
-  if (existsSync10(PROJECT_CONFIG)) {
+  if (existsSync11(PROJECT_CONFIG)) {
     try {
-      project = JSON.parse(readFileSync6(PROJECT_CONFIG, "utf-8"));
+      project = JSON.parse(readFileSync7(PROJECT_CONFIG, "utf-8"));
     } catch {}
   }
   if (!allProjects && !project?.id) {
@@ -2987,15 +3121,14 @@ async function evalCmd(subcommand) {
   }
 }
 function uninstall() {
-  if (existsSync10(MCP_JSON)) {
-    try {
-      const mcp = JSON.parse(readFileSync6(MCP_JSON, "utf-8"));
-      if (mcp.mcpServers?.["apsolut-cortex"]) {
-        delete mcp.mcpServers["apsolut-cortex"];
-        writeFileSync5(MCP_JSON, JSON.stringify(mcp, null, 2));
-        console.log("[apsolut-cortex] ✓ Removed from .mcp.json");
-      }
-    } catch {}
+  for (const [label, removed] of [
+    [".mcp.json", removeMcpJson(MCP_JSON)],
+    [".agents/mcp_config.json", removeMcpJson(AGY_CONFIG)],
+    [".codex/config.toml", removeCodexConfig(CODEX_CONFIG)],
+    ["AGENTS.md", removeInstructions(AGENTS_MD)]
+  ]) {
+    if (removed)
+      console.log(`[apsolut-cortex] ✓ Removed from ${label}`);
   }
   for (const [label, path] of [
     [".claude/settings.local.json", PROJECT_SETTINGS_LOCAL],
@@ -3012,8 +3145,8 @@ function uninstall() {
   let skillsRemoved = 0;
   for (const name of SKILL_NAMES) {
     const skillFile = join7(skillsDir, name, "SKILL.md");
-    if (existsSync10(skillFile)) {
-      const content = readFileSync6(skillFile, "utf-8");
+    if (existsSync11(skillFile)) {
+      const content = readFileSync7(skillFile, "utf-8");
       if (content.includes("memory_")) {
         rmSync(join7(skillsDir, name), { recursive: true, force: true });
         skillsRemoved++;
