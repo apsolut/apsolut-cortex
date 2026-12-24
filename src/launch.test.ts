@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { KEY_VAR, keyFromEnvText, resolveKey } from "./launch.js";
+import { KEY_VAR, keyFromEnvText, resolveKey, withoutSharedServer } from "./launch.js";
 
 describe("keyFromEnvText", () => {
   test("reads quoted, bare and exported values", () => {
@@ -30,4 +30,10 @@ describe("resolveKey", () => {
     delete process.env[KEY_VAR];
     expect(() => resolveKey(["/nope/.env.local"])).toThrow("/nope/.env.local");
   });
+});
+
+test("Codex runs without its shared server when it has one", () => {
+  expect(withoutSharedServer(["resume"], "  --no-daemon  Run without")).toEqual(["--no-daemon", "resume"]);
+  expect(withoutSharedServer(["--no-daemon"], "--no-daemon")).toEqual(["--no-daemon"]);
+  expect(withoutSharedServer(["resume"], "older help")).toEqual(["resume"]);
 });

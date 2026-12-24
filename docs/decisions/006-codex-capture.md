@@ -39,5 +39,8 @@ is saved, not that something wrong is.
 ## Consequences
 
 - Users must approve the hooks once in Codex (`/hooks`), and again when they change.
-- The compression key has to be in Codex's environment: `apsolut-cortex codex`.
+- The compression key has to be in the environment of the process that runs the
+  hooks. Interactive Codex uses a shared background server for that, which keeps
+  the environment it was started with and ends sessions late. `apsolut-cortex codex`
+  therefore passes `--no-daemon`.
 - Corrections during a session, and saving before compaction, stay Claude Code only.
