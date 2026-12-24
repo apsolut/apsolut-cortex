@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - `apsolut-cortex init --codex --agy` connects Codex and Antigravity to the project's memory: it writes their MCP config and adds instructions to `AGENTS.md`. Existing content is kept, and `uninstall` removes only what cortex added.
+- **Repeats are recognised.** When Claude recites what it remembers, the same facts used to be stored again in other words. New memories are now compared with older ones by meaning, and one that adds nothing is retired in favour of the original. `apsolut-cortex reinstate` lists these too. This is one more small model call when a session stores memories close to older ones.
 
 ### Fixed
 - `init` replaced a `.mcp.json` it could not parse, losing the other servers in it. It now leaves the file alone and says what to add.

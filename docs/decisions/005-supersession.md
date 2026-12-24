@@ -33,6 +33,12 @@ and `memory_contradict(id, correction)` stores the right one in its place.
 Deleting a replacement brings back what it replaced; a replacement that merely
 ages out does not.
 
+Since 0.17.0 the model is also asked which new memories only repeat an older one.
+Those are superseded by the original, so the same undo applies. It is a separate
+request: asked both questions at once, the model wrongly replaced 13 facts in the
+eval, against 2 with the replacement question alone. A repeat may point at a
+`proven` or `canonical` memory, since that one is kept.
+
 ## Rejected
 
 - **A graph database** (Zep/Graphiti). Two columns give the behaviour we need.
@@ -42,7 +48,7 @@ ages out does not.
 
 ## Consequences
 
-- One more model call per compression that stores memories with close neighbours.
+- Two more model calls per compression that stores memories with close neighbours.
 - `SessionEnd` now registers a 60 s timeout. Claude Code's default there is
   documented as 1.5 s, too short for a model call. Existing projects must re-run
   `init`. Timeouts on plugin-provided hooks do not raise that budget, so plugin

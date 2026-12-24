@@ -9,7 +9,7 @@ import {
 } from "./db.js";
 import { retireReplaced } from "./reconcile.js";
 import { applyDeletion } from "./curation.js";
-import { parseReplaced } from "./compress.js";
+import { parseRepeated, parseReplaced, type Comparison } from "./compress.js";
 import { buildHookEntries } from "./hook-settings.js";
 
 const VEC = new Float32Array(384).fill(1 / Math.sqrt(384));
@@ -111,7 +111,7 @@ describe("retireReplaced", () => {
     await add("payments use Adyen", { pending: true });
     const retired = await retireReplaced(db, "p", async (older) => {
       const replaced = { older: older.findIndex((o) => o.includes("Braintree")), newer: 0 };
-      return [replaced, replaced];
+      return { replaced: [replaced, replaced], repeated: [] };
     });
     expect(retired).toBe(1);
     const left = (await searchGrep(db, "p", "payments", 5)).map((m) => m.id);
@@ -126,8 +126,8 @@ describe("retireReplaced", () => {
     const outdated = await add("outdated");
     for (const content of ["n1", "n2", "n3", "n4", "n5"]) await add(content, { pending: true });
     let seen: string[] = [];
-    await retireReplaced(db, "p", async (older) => { seen = older; return [{ older: 0, newer: 0 }]; });
-    expect(seen).toEqual(["outdated"]);
+    await retireReplaced(db, "p", async (older) => { seen = older; return { replaced: [{ older: older.indexOf("outdated"), newer: 0 }], repeated: [] }; });
+    expect(seen).toEqual(["outdated", "vouched"]);
     expect((await listReplaced(db, "p")).map((r) => r.id)).toEqual([outdated]);
     db.close();
   });
@@ -139,7 +139,7 @@ describe("retireReplaced", () => {
     for (let i = 0; i < 9; i++) await add(`rows are matched by email, wording ${i}`);
     await add("keep the last row", { pending: true });
     let seen: string[] = [];
-    await retireReplaced(db, "p", async (older) => { seen = older; return []; });
+    await retireReplaced(db, "p", async (older) => { seen = older; return { replaced: [], repeated: [] }; });
     expect(seen).toContain("keep the first row");
     db.close();
   });
@@ -149,10 +149,10 @@ describe("retireReplaced", () => {
     await add("payments use Braintree");
     await add("payments use Adyen", { pending: true });
     let asked = 0;
-    const judge = (answer: [] | null) => async () => { asked++; return answer; };
+    const judge = (answer: Comparison | null) => async () => { asked++; return answer; };
     await retireReplaced(db, "p", judge(null));
-    await retireReplaced(db, "p", judge([]));
-    await retireReplaced(db, "p", judge([]));
+    await retireReplaced(db, "p", judge({ replaced: [], repeated: [] }));
+    await retireReplaced(db, "p", judge({ replaced: [], repeated: [] }));
     expect(asked).toBe(2);
     db.close();
   });
@@ -163,31 +163,93 @@ describe("retireReplaced", () => {
     await Bun.sleep(2);
     await add("payments use Adyen");
     let called = false;
-    await retireReplaced(db, "p", async () => { called = true; return []; });
+    await retireReplaced(db, "p", async () => { called = true; return { replaced: [], repeated: [] }; });
     expect(called).toBe(false);
     db.close();
   });
 
-  test("never offers vouched-for, unrelated or same-batch memories", async () => {
+  test("a repeat is retired in favour of the older memory, and can be brought back", async () => {
     const { db, add } = await setup();
-    await add("canonical", { trust: "canonical" });
-    await add("proven", { trust: "proven" });
+    const known = await add("payments use Adyen");
+    const repeat = await add("Adyen handles payments", { pending: true });
+    await retireReplaced(db, "p", async () => ({ replaced: [], repeated: [{ older: 0, newer: 0 }] }));
+    expect((await listReplaced(db, "p")).map((r) => [r.id, r.replacement])).toEqual([[repeat, "payments use Adyen"]]);
+    expect((await searchGrep(db, "p", "payments", 5)).map((m) => m.id)).toEqual([known]);
+    expect(await restoreMemory(db, repeat)).toBe(true);
+    db.close();
+  });
+
+  test("a change Claude already saved replaces the old fact, not its repeat", async () => {
+    const { db, add } = await setup();
+    await add("payments use Braintree");
+    await Bun.sleep(2);
+    await add("payments use Adyen");
+    await add("payments moved to Adyen", { pending: true });
+    await retireReplaced(db, "p", async (older) => ({
+      replaced: [{ older: older.indexOf("payments use Braintree"), newer: 0 }],
+      repeated: [{ older: older.indexOf("payments use Adyen"), newer: 0 }],
+    }));
+    const gone = (await listReplaced(db, "p")).map((r) => [r.content, r.replacement]).sort();
+    expect(gone).toEqual([["payments moved to Adyen", "payments use Adyen"], ["payments use Braintree", "payments use Adyen"]]);
+    db.close();
+  });
+
+  test("an answer that calls a pair both replaced and repeated retires only the old one", async () => {
+    const { db, add } = await setup();
+    const old = await add("payments use Braintree");
+    await add("payments use Adyen", { pending: true });
+    const pair = { older: 0, newer: 0 };
+    await retireReplaced(db, "p", async () => ({ replaced: [pair], repeated: [pair] }));
+    expect((await listReplaced(db, "p")).map((r) => r.id)).toEqual([old]);
+    db.close();
+  });
+
+  test("a vouched-for memory is never replaced, but a repeat of it is dropped", async () => {
+    for (const trust of ["proven", "canonical"]) {
+      const { db, add } = await setup();
+      await add("payments use Adyen", { trust });
+      const repeat = await add("Adyen handles payments", { pending: true });
+      const pair = { older: 0, newer: 0 };
+      await retireReplaced(db, "p", async () => ({ replaced: [pair], repeated: [] }));
+      expect(await listReplaced(db, "p")).toEqual([]);
+      await db.execute("UPDATE memories SET replacement_pending = 1 WHERE id = ?", [repeat]);
+      await retireReplaced(db, "p", async () => ({ replaced: [], repeated: [pair] }));
+      expect((await listReplaced(db, "p")).map((r) => r.id)).toEqual([repeat]);
+      db.close();
+    }
+  });
+
+  test("never offers unrelated or same-batch memories", async () => {
+    const { db, add } = await setup();
     await add("unrelated", { embedding: FAR });
     for (const content of ["one", "two"]) await add(content, { pending: true });
     let called = false;
-    await retireReplaced(db, "p", async () => { called = true; return [{ older: 0, newer: 0 }]; });
+    await retireReplaced(db, "p", async () => { called = true; return { replaced: [], repeated: [] }; });
     expect(called).toBe(false);
     db.close();
   });
 });
 
-describe("parseReplaced", () => {
-  test("maps offered numbers and drops everything else", () => {
+describe("reading the model's answer", () => {
+  test("replacements: maps offered numbers and drops everything else", () => {
     expect(parseReplaced('{"replaced":[{"older":1,"newer":2}]}', 3, 2)).toEqual([{ older: 0, newer: 1 }]);
     expect(parseReplaced('Sure! {"replaced":[{"older":3,"newer":1}]}', 3, 2)).toEqual([{ older: 2, newer: 0 }]);
     expect(parseReplaced('{"replaced":[{"older":4,"newer":1},{"older":1,"newer":3},{"older":"1","newer":1},{"older":1},null,1]}', 3, 2)).toEqual([]);
     expect(parseReplaced('{"replaced":"all"}', 3, 2)).toEqual([]);
     expect(() => parseReplaced("none", 3, 2)).toThrow();
+  });
+
+  test("repeats: only a fact said to add nothing counts", () => {
+    const facts = [
+      { newer: 1, older: 2, only_in_newer: [], verdict: "same" },
+      { newer: 2, older: 1, only_in_newer: ["a reason"], verdict: "same" },
+      { newer: 2, older: 1, only_in_newer: [], verdict: "new" },
+      { newer: 2, older: 1, verdict: "same" },
+      { newer: 9, older: 1, only_in_newer: [], verdict: "same" }, null,
+    ];
+    expect(parseRepeated(JSON.stringify({ facts }), 3, 2)).toEqual([{ older: 1, newer: 0 }]);
+    expect(parseRepeated('{"facts":{}}', 3, 2)).toEqual([]);
+    expect(parseRepeated("not JSON", 3, 2)).toEqual([]);
   });
 });
 
