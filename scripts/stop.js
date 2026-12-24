@@ -487,6 +487,21 @@ var init__008_session_progress = __esm(() => {
   _008_session_progress_default = migration8;
 });
 
+// src/migrations/009-memory-agent.ts
+var migration9, _009_memory_agent_default;
+var init__009_memory_agent = __esm(() => {
+  migration9 = {
+    name: "009-memory-agent",
+    async up(client) {
+      const columns = await client.execute("PRAGMA table_info(memories)");
+      if (!columns.rows.some((r) => r.name === "agent")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN agent TEXT");
+      }
+    }
+  };
+  _009_memory_agent_default = migration9;
+});
+
 // src/migrations/runner.ts
 async function runMigrations(client, migrations = MIGRATIONS) {
   await ensureMigrationsTable(client);
@@ -579,6 +594,7 @@ var init_runner = __esm(() => {
   init__006_decay_clock();
   init__007_supersession();
   init__008_session_progress();
+  init__009_memory_agent();
   MIGRATIONS = [
     _001_initial_schema_default,
     _002_range_linked_memories_default,
@@ -587,7 +603,8 @@ var init_runner = __esm(() => {
     _005_observation_prompt_id_default,
     _006_decay_clock_default,
     _007_supersession_default,
-    _008_session_progress_default
+    _008_session_progress_default,
+    _009_memory_agent_default
   ];
 });
 
