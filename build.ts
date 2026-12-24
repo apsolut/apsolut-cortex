@@ -30,6 +30,7 @@ const entries = [
   { in: "src/hooks/post-tool-use.ts",    out: "scripts/post-tool-use.js" },
   { in: "src/hooks/stop.ts",             out: "scripts/stop.js" },
   { in: "src/hooks/session-end.ts",      out: "scripts/session-end.js" },
+  { in: "src/hooks/codex-session-end.ts", out: "scripts/codex-session-end.js" },
   { in: "src/hooks/pre-compact.ts",      out: "scripts/pre-compact.js" },
   { in: "src/hooks/compress-worker.ts",  out: "scripts/compress-worker.js" },
 ];

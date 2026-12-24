@@ -88,6 +88,9 @@ async function main() {
     await upsertProject(db, { id: project.id, name: project.name, path: cwd });
     await upsertSession(db, { id: sessionId, project_id: project.id });
 
+    const { takeStalePending, saveInBackground } = await import("../pending-sessions.js");
+    for (const session of takeStalePending(cwd)) saveInBackground(session);
+
     // ── Post-compaction re-injection ──────────────────────────────────
     // Lean and machine-shaped: no banner, just the memories Claude most
     // needs back after its context was summarized away.

@@ -6,7 +6,7 @@
 > ideally as a 1Password reference, or run [Ollama](docs/OLLAMA.md) locally.
 > Never commit a key.
 
-> **Persistent memory for coding agents.** Corrections, decisions, and patterns that survive across sessions. Automatic in Claude Code, and shared with Codex, Antigravity, Grok and other MCP clients.
+> **Persistent memory for coding agents.** Corrections, decisions, and patterns that survive across sessions. Automatic in Claude Code and Codex, and shared with Antigravity, Grok and other MCP clients.
 
 [![npm version](https://img.shields.io/npm/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
 [![node](https://img.shields.io/node/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
@@ -24,7 +24,8 @@ Other assistants search and save in the same memory through MCP:
 | | Search and save | Automatic capture and session start |
 |---|---|---|
 | **Claude Code** | yes | yes |
-| **Codex, Antigravity** | yes, with `init --codex --agy` | not yet |
+| **Codex** | yes, with `init --codex` | yes, after you approve the hooks in Codex |
+| **Antigravity** | yes, with `init --agy` | not yet |
 | **Grok** | yes, reads the `.mcp.json` from `init` | untested |
 | **Other MCP clients** | yes, set up by hand | no |
 
@@ -255,6 +256,7 @@ apsolut-cortex uninstall        # remove hooks and MCP config (DB kept)
 **Daily**
 ```bash
 apsolut-cortex claude           # start Claude Code with the compression key set
+apsolut-cortex codex            # the same for Codex
 apsolut-cortex status           # show what's stored
 apsolut-cortex grep <pattern>   # substring search across this project's memories
 apsolut-cortex export           # write the Obsidian vault now (runs on session end too)

@@ -21,3 +21,4 @@ When **not** to write one:
 - [003 — Adopt native async hooks, keep the detached worker](003-native-async-hooks.md)
 - [004 — Hooks are per-project, and hooks buy their imports late](004-project-scoped-hooks.md)
 - [005 — Replaced facts are superseded, not deleted](005-supersession.md)
+- [006 — Codex sessions are saved by a process that outlives the hook](006-codex-capture.md)

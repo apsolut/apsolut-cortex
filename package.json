@@ -1,7 +1,7 @@
 {
   "name": "apsolut-cortex",
-  "version": "0.17.2",
-  "description": "Persistent memory for coding agents — automatic in Claude Code, shared with Codex, Antigravity, Grok and other MCP clients",
+  "version": "0.18.0",
+  "description": "Persistent memory for coding agents — automatic in Claude Code and Codex, shared with Antigravity, Grok and other MCP clients",
   "type": "module",
   "bin": {
     "apsolut-cortex": "./dist/cli.js"

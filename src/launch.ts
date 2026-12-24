@@ -1,7 +1,8 @@
 /**
- * `apsolut-cortex claude` — start Claude Code with the compression key set.
+ * `apsolut-cortex claude` and `apsolut-cortex codex` — start the assistant with
+ * the compression key set.
  *
- * Hooks inherit Claude Code's environment, so the key has to be there before it
+ * Hooks inherit the assistant's environment, so the key has to be there before it
  * starts. Only the cortex variable is set: ANTHROPIC_API_KEY would move the
  * user's own sessions onto that key.
  */
@@ -9,6 +10,8 @@
 import { execFileSync, spawn } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { delimiter, join } from "path";
+
+export type Launchable = "claude" | "codex";
 
 export const KEY_VAR = "APSOLUT_CORTEX_ANTHROPIC_API_KEY";
 
@@ -51,30 +54,30 @@ export function resolveKey(envFiles: string[]): string {
   }
 }
 
-function findClaude(): string {
-  if (process.platform !== "win32") return "claude";
+function findTool(tool: Launchable): string {
+  if (process.platform !== "win32") return tool;
   const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
-  for (const name of ["claude.exe", "claude.cmd"]) {
+  for (const name of [`${tool}.exe`, `${tool}.cmd`]) {
     for (const dir of dirs) if (existsSync(join(dir, name))) return join(dir, name);
   }
-  throw new Error("`claude` is not on PATH");
+  throw new Error(`\`${tool}\` is not on PATH`);
 }
 
-/** Runs Claude Code in this terminal and resolves to its exit code. */
-export function launchClaude(args: string[], envFiles: string[]): Promise<number> {
-  const claude = findClaude();
+/** Runs the assistant in this terminal and resolves to its exit code. */
+export function launch(tool: Launchable, args: string[], envFiles: string[]): Promise<number> {
+  const program = findTool(tool);
   // Node starts a .cmd shim only through cmd.exe, which cannot quote these safely.
-  const viaShell = claude.endsWith(".cmd");
+  const viaShell = program.endsWith(".cmd");
   if (viaShell && args.some((a) => /["%\r\n]/.test(a))) {
-    throw new Error("arguments containing \" or % cannot be passed to claude.cmd; type them inside Claude Code instead");
+    throw new Error(`arguments containing " or % cannot be passed to ${tool}.cmd; type them after it has started instead`);
   }
   const env = { ...process.env, [KEY_VAR]: resolveKey(envFiles) };
 
   return new Promise((resolve, reject) => {
     const child = viaShell
-      ? spawn([claude, ...args].map((a) => `"${a}"`).join(" "), { stdio: "inherit", env, shell: true })
-      : spawn(claude, args, { stdio: "inherit", env });
-    // Ctrl+C belongs to Claude Code, not to this wrapper.
+      ? spawn([program, ...args].map((a) => `"${a}"`).join(" "), { stdio: "inherit", env, shell: true })
+      : spawn(program, args, { stdio: "inherit", env });
+    // Ctrl+C belongs to the assistant, not to this wrapper.
     const ignore = () => {};
     process.on("SIGINT", ignore);
     child.on("error", reject);
