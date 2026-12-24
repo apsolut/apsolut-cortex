@@ -59,6 +59,8 @@ Saving needs a compression provider that Codex's hooks can see. Start Codex with
 apsolut-cortex codex              # extra arguments go to Codex
 ```
 
+Use this command even if the key is already set. Codex normally runs hooks in a background server that all its windows share, and that server only knows the environment it was first started with. `apsolut-cortex codex` starts Codex without it (`--no-daemon`).
+
 Saving runs in the background for a few seconds after Codex closes. If it was cut off, the next session start in the project tries again.
 
 ### Antigravity

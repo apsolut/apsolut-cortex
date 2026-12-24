@@ -10,11 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **Codex saves and loads memories by itself.** `apsolut-cortex init --codex` now also writes `.codex/hooks.json`: memories are loaded when a session starts, and the session is saved when it ends. Approve the hooks once by typing `/hooks` in Codex. Existing projects need `init --codex` again.
-- `apsolut-cortex codex` starts Codex with your compression key, like `apsolut-cortex claude`.
+- `apsolut-cortex codex` starts Codex with your compression key, like `apsolut-cortex claude`. It passes `--no-daemon`, because the background server Codex windows normally share would not have the key.
 - A Codex session that could not be saved, for example without a provider, is tried again at the next session start.
 
 ### Known limits
-- Tried with `codex exec` on Windows. The Codex app, macOS and Linux are untested.
+- Tried on Windows with interactive Codex and `codex exec`. macOS and Linux are untested.
+- Sessions started with plain `codex` are usually not saved until you next start it with `apsolut-cortex codex`.
 - Codex does not promise a stable session format. If it changes, cortex saves nothing from Codex until it is updated.
 
 ## [0.17.2] – 2026-12-24

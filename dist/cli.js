@@ -872,7 +872,7 @@ var init_db = __esm(() => {
 });
 
 // src/launch.ts
-import { execFileSync as execFileSync2, spawn } from "child_process";
+import { execFileSync as execFileSync2, spawn, spawnSync } from "child_process";
 import { existsSync as existsSync10, readFileSync as readFileSync6 } from "fs";
 import { delimiter, join as join6 } from "path";
 function keyFromEnvText(text) {
@@ -920,6 +920,9 @@ function findTool(tool) {
   }
   throw new Error(`\`${tool}\` is not on PATH`);
 }
+function withoutSharedServer(args, help) {
+  return help.includes("--no-daemon") && !args.includes("--no-daemon") ? ["--no-daemon", ...args] : args;
+}
 function launch(tool, args, envFiles) {
   const program = findTool(tool);
   const viaShell = program.endsWith(".cmd");
@@ -927,6 +930,10 @@ function launch(tool, args, envFiles) {
     throw new Error(`arguments containing " or % cannot be passed to ${tool}.cmd; type them after it has started instead`);
   }
   const env = { ...process.env, [KEY_VAR]: resolveKey(envFiles) };
+  if (tool === "codex") {
+    const help = spawnSync(viaShell ? `"${program}" --help` : program, viaShell ? [] : ["--help"], { encoding: "utf-8", shell: viaShell });
+    args = withoutSharedServer(args, help.stdout ?? "");
+  }
   return new Promise((resolve, reject) => {
     const child = viaShell ? spawn([program, ...args].map((a) => `"${a}"`).join(" "), { stdio: "inherit", env, shell: true }) : spawn(program, args, { stdio: "inherit", env });
     const ignore = () => {};

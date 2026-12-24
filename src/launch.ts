@@ -7,7 +7,7 @@
  * user's own sessions onto that key.
  */
 
-import { execFileSync, spawn } from "child_process";
+import { execFileSync, spawn, spawnSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { delimiter, join } from "path";
 
@@ -63,6 +63,15 @@ function findTool(tool: Launchable): string {
   throw new Error(`\`${tool}\` is not on PATH`);
 }
 
+/**
+ * Codex normally runs hooks in a background server shared by all its windows.
+ * That server keeps the environment it was first started with, so it would not
+ * have the key. Versions without the server do not know the option.
+ */
+export function withoutSharedServer(args: string[], help: string): string[] {
+  return help.includes("--no-daemon") && !args.includes("--no-daemon") ? ["--no-daemon", ...args] : args;
+}
+
 /** Runs the assistant in this terminal and resolves to its exit code. */
 export function launch(tool: Launchable, args: string[], envFiles: string[]): Promise<number> {
   const program = findTool(tool);
@@ -72,6 +81,10 @@ export function launch(tool: Launchable, args: string[], envFiles: string[]): Pr
     throw new Error(`arguments containing " or % cannot be passed to ${tool}.cmd; type them after it has started instead`);
   }
   const env = { ...process.env, [KEY_VAR]: resolveKey(envFiles) };
+  if (tool === "codex") {
+    const help = spawnSync(viaShell ? `"${program}" --help` : program, viaShell ? [] : ["--help"], { encoding: "utf-8", shell: viaShell });
+    args = withoutSharedServer(args, help.stdout ?? "");
+  }
 
   return new Promise((resolve, reject) => {
     const child = viaShell
