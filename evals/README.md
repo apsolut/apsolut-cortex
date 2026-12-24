@@ -54,17 +54,14 @@ At least one of `expected_patterns`, `expected_keys` or `expected_ids` must be s
 ## Running
 
 ```bash
-# Against the seeded fixture DB (reproducible, no production data touched)
-apsolut-cortex eval run
+# Score, and compare with the saved baseline
+bun run src/cli.ts eval run
 
-# Snapshot scores as the baseline
-apsolut-cortex eval baseline
-
-# Compare a subsequent run against the baseline
-apsolut-cortex eval run --against baseline
+# Save the current scores as the baseline
+bun run src/cli.ts eval baseline
 ```
 
-The fixture DB is rebuilt in memory from `evals/fixtures/` on every run. No persistent state. To eval against your real `~/.apsolut-cortex/memory.db`, pass `--db real` — useful for ad-hoc checks but not reproducible across machines, so do not commit baselines from that mode.
+The fixture DB is rebuilt in memory from `evals/fixtures/` on every run. No persistent state, and your own memories are never touched. The evals are not in the npm package, so run them from a clone.
 
 ## Authoring more entries
 
@@ -76,4 +73,4 @@ We ship with 35 hand-labeled queries. That is enough to catch a broken behaviour
 - Specific value lookups ("what's the default for X")
 - Negative cases (queries where no memory should match — score = miss is correct)
 
-When adding entries, run `apsolut-cortex eval run` after each one to confirm the expected hit actually fires. If hybrid retrieval misses an entry you think it should hit, that's a bug worth filing — do not silently relax the expected_patterns to make the test pass.
+When adding entries, run `bun run src/cli.ts eval run` after each one to confirm the expected hit actually fires. If hybrid retrieval misses an entry you think it should hit, that's a bug worth filing — do not silently relax the expected_patterns to make the test pass.

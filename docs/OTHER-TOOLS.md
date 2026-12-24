@@ -1,6 +1,6 @@
 # Using cortex with Codex, Antigravity and Grok
 
-cortex is built for Claude Code, but its memory is served over MCP, so any tool that can start a local MCP server can search and store memories. All tools in a project share the same memory.
+cortex saves and loads memories by itself in Claude Code and Codex. Its memory is also served over MCP, so any tool that can start a local MCP server can search and store. All tools in a project share the same memory.
 
 | | Search and store (`memory_*` tools) | Automatic capture and session start |
 |---|---|---|
@@ -9,7 +9,7 @@ cortex is built for Claude Code, but its memory is served over MCP, so any tool 
 | **Codex CLI** | yes, after the setup below | yes, after you approve the hooks |
 | **Antigravity CLI** (`agy`) | yes, after the setup below | no |
 
-"No" means nothing is saved unless the assistant calls `memory_store`, and memories are not loaded at session start. See [Make the assistant use it](#make-the-assistant-use-it).
+Codex is saved at the end of a session and not during it. "No" means nothing is saved unless the assistant calls `memory_store`, and memories are not loaded at session start. See [Make the assistant use it](#make-the-assistant-use-it).
 
 Searching and storing run locally and need no API key. The key is only for turning Claude Code and Codex sessions into memories.
 

@@ -75,7 +75,7 @@ about outcomes.
    *First half landed in 0.13.0:* the `UserPromptSubmit` hook detects pushback
    cues (`src/prompt-cues.ts`) and stores correction observations BM25-linked
    to the likely-contradicted memory. Still to build: auto-demotion of the
-   linked memory and supersession wiring (see item 4).
+   linked memory and supersession wiring (see ADR 005).
 
 ### D. Evaluation
 
@@ -92,7 +92,7 @@ about outcomes.
 ## Suggested order
 
 (7) + (8) first — logging already exists and feedback data compounds. Then (1) —
-small effort, guaranteed eval delta. Then (4)/(5) as the lifecycle deepens.
+small effort, guaranteed eval delta. Then (5) as the lifecycle deepens.
 
 Out of scope regardless: code indexing / AST / LSP navigation — that is
-graphify's territory; cortex stays a focused conversational-memory plugin.
+graphify's territory; cortex stays a focused conversational memory.

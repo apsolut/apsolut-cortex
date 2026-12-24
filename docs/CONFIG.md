@@ -40,18 +40,20 @@ Authoritative source: [`src/config.ts`](../src/config.ts). Grouped by concern:
 - `APSOLUT_CORTEX_OBSERVE_BLOCK_MULT` — `1.2` — synchronous compression kicks in at `THRESHOLD × this` (default 36000) as a last-resort safety net.
 - `APSOLUT_CORTEX_REFLECT_THRESHOLD` — `40000` — when this session's memories collectively exceed this token count, the reflector layer condenses them into denser meta-memories on `SessionEnd`.
 
+The first two apply to Claude Code only. Codex sessions are compressed when they end.
+
 **Prompt-time injection**
 - `APSOLUT_CORTEX_INJECT_MIN_WEIGHT` — `0.5` — weight a memory must exceed to be injected, at session start or per prompt. With default decay, an unrated memory that starts at 1.0 stays eligible for about 14 weeks.
 - `CORTEX_PROMPT_INJECT` — `1` — set to `0` to stop `UserPromptSubmit` from adding matching high-weight correction/decision memories to a prompt's context (max 2 per prompt, deduped per session).
 
 **Eval (M1)**
-- `APSOLUT_CORTEX_SHADOW` — `false` — when truthy (`true`/`1`/`yes`), `memory_search` runs retrieval but returns nothing to Claude. Would-be matches go to `~/.apsolut-cortex/logs/shadow.jsonl` instead. Useful for tuning retrieval against a real session without polluting context.
+- `APSOLUT_CORTEX_SHADOW` — `false` — when truthy (`true`/`1`/`yes`), `memory_search` runs retrieval but returns nothing to the assistant. Would-be matches go to `~/.apsolut-cortex/logs/shadow.jsonl` instead. Useful for tuning retrieval against a real session without polluting context.
 
 **Observation recovery**
 - `APSOLUT_CORTEX_UNPROCESSED_BATCH` — `50` — how many stale observations one `SessionEnd` carries into compression. Bounded because the batch becomes a single provider prompt; raise it to drain a backlog accumulated while no provider was reachable (a project that ran for a while without one can hold hundreds, and at the default that is one session end per fifty).
 
 **Provider keys / endpoints**
-- `APSOLUT_CORTEX_ANTHROPIC_API_KEY` — primary compression provider. Without it *and* without a reachable Ollama, no memories are formed — observations accumulate and compress later. **Keep it in 1Password and start with `apsolut-cortex claude`, or set it in `~/.claude/settings.json` under `env` (plain text, never commit it). Not in a shell profile:** hooks are launched by Claude Code and inherit its environment, so a key that works in your terminal can be invisible to them. `apsolut-cortex doctor` reports what the hooks can actually see.
+- `APSOLUT_CORTEX_ANTHROPIC_API_KEY` — primary compression provider. Without it *and* without a reachable Ollama, no memories are formed — observations accumulate and compress later. **Keep it in 1Password and start with `apsolut-cortex claude` or `apsolut-cortex codex`. For Claude Code you can also set it in `~/.claude/settings.json` under `env` (plain text, never commit it). Not in a shell profile:** hooks inherit the assistant's environment, so a key that works in your terminal can be invisible to them. `apsolut-cortex doctor` checks the shell you run it from.
 - `ANTHROPIC_API_KEY` — fallback for the above. Claude Code reads it too, and once approved bills your sessions to it instead of your subscription.
 - `APSOLUT_CORTEX_ANTHROPIC_MODEL` — `claude-haiku-4-5-20251001` — compression model for the Anthropic path. Overridable so a retired model id does not break compression with no escape short of a release.
 - `APSOLUT_CORTEX_OLLAMA_MODEL` — `qwen2.5-coder:7b` — Ollama model.

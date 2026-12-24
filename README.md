@@ -13,13 +13,12 @@
 [![license](https://img.shields.io/npm/l/apsolut-cortex)](LICENSE)
 
 Coding agents forget everything between sessions. `apsolut-cortex` gives them one
-durable, local memory per project. In Claude Code it captures tool failures, decisions, and your
-corrections as they happen, compresses them into concise memories at the end of
-each session, and injects the relevant ones back at the start of the next. All
-of it runs automatically through Claude Code hooks — install once, then forget
-it's there.
+durable, local memory per project. In Claude Code and Codex, hooks turn each session
+into concise memories when it ends and load the relevant ones when the next one
+starts. In Claude Code, cortex also captures tool failures and your corrections as
+they happen.
 
-Other assistants search and save in the same memory through MCP:
+All assistants in a project share the same memory, through MCP:
 
 | | Search and save | Automatic capture and session start |
 |---|---|---|
@@ -81,13 +80,17 @@ cd your-project
 apsolut-cortex init
 ```
 
-Restart Claude Code. Done.
+Restart Claude Code. Without a [compression provider](#compression-providers) nothing is turned into memories, so set that up too.
 
 Using Codex or Antigravity in the project too?
 
 ```bash
 apsolut-cortex init --codex --agy    # leave out the one you don't use
 ```
+
+For Codex, start it with `apsolut-cortex codex` and approve the two cortex hooks once
+with `/hooks`. Until then nothing is saved or loaded automatically. (With Ollama and
+no key, start it with `codex --no-daemon` instead.)
 
 **Requirements**
 
@@ -97,10 +100,11 @@ apsolut-cortex init --codex --agy    # leave out the one you don't use
   nice-to-have: memories are *made* by summarizing captured observations, so
   without a provider you get capture and no memories. Nothing is lost
   meanwhile — the backlog compresses once a provider appears.
-  **Keep the key in 1Password and start with `apsolut-cortex claude`, rather than
-  exporting it in your shell profile** — hooks inherit Claude Code's environment, not `.zshrc`. See
+  **Keep the key in 1Password and start with `apsolut-cortex claude` or
+  `apsolut-cortex codex`, rather than exporting it in your shell profile** — hooks
+  inherit the assistant's environment, not `.zshrc`. See
   [Where to put the key](#where-to-put-the-key).
-- **On Windows**, hooks run through Git Bash. Slim/MinGit installs need one extra
+- **On Windows**, Claude Code runs hooks through Git Bash. Slim/MinGit installs need one extra
   setting — see [Troubleshooting](#troubleshooting) (or just run
   `apsolut-cortex doctor`).
 
@@ -117,8 +121,9 @@ npm link
 
 ## Quick start
 
-After `init` and a restart, memory is fully automatic in Claude Code. To interact with it
-directly, use the slash commands inside Claude Code:
+After setup, memory is automatic in Claude Code and Codex. To interact with it
+directly, use the slash commands inside Claude Code, or just ask Codex to search or
+save a memory:
 
 ```
 /apsolut-recall <topic>     search memory
@@ -148,11 +153,11 @@ flagged. See [Project status](#project-status) for the honest caveats.
 
 | Capability | What it does |
 |---|---|
-| **Automatic capture** | Tool failures are stored, config-file reads are noted as discoveries, and the transcript is scanned for self-corrections when Claude stops. |
+| **Automatic capture** (Claude Code) | Tool failures are stored, config-file reads are noted as discoveries, and the transcript is scanned for self-corrections when Claude stops. |
 | **Session-start injection** | Last session summary + top relevant memories loaded at the start of every session; first session shows an onboarding guide. |
 | **Session-end compression** | Observations are consolidated into memories via Claude Haiku (Ollama fallback), and a reflector pass merges large sessions into denser meta-memories. |
 | **Hybrid retrieval** | BM25 + vector search, with a JSONL audit log of per-source ranks. `apsolut-cortex correct` flags the last retrieval as a miss and can store the fix in one gesture. |
-| **Replaced facts** | When a fact changes, the old version is retired: kept as history, no longer searched or injected. Claude marks it with `replaces` / `replaced_by`, and the compression model looks for more after each run. It can miss some; tell Claude when it recalls something outdated. `apsolut-cortex reinstate` lists and undoes. |
+| **Replaced facts** | When a fact changes, the old version is retired: kept as history, no longer searched or injected. The assistant marks it with `replaces` / `replaced_by`, and the compression model looks for more after each run. It can miss some; tell the assistant when it recalls something outdated. `apsolut-cortex reinstate` lists and undoes. |
 | **Range-linked memories** | `memory_recall(id)` returns the raw conversation slice a compressed memory was derived from. |
 | **Visibility layer** | `export` writes one markdown file per memory to an Obsidian-browseable vault, with compiled index / by-category / by-project / health views. Auto-exports on session end. |
 | **Curation CLI** | `promote` / `demote` trust tiers, `tag` / `untag`, `grep`, and guarded single or bulk `delete` (every bulk delete previews and refuses without `--yes`). |
@@ -164,6 +169,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 
 | Capability | Status |
 |---|---|
+| **Codex sessions** | Saved when Codex closes, loaded when it starts. New in 0.18.0 and tried on Windows only. Codex does not promise a stable session format, so an update can stop saving until cortex follows. |
 | **Encryption at rest** | libSQL-native encryption via `db re-encrypt`, key stored in the OS keychain. Opt-in; default is plaintext. Works on Windows & macOS; **not supported on native Linux**. **Key loss = data loss** — always `backup` first. |
 | **In-session compression** | On by default since `init` registers it. Token-budget background worker + `PreCompact` safety capture. Compresses mid-session without blocking tool execution. Smoke-tested on limited hardware. |
 
@@ -178,7 +184,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 
 ## How it works
 
-This section describes Claude Code, where everything is automatic. Hooks are registered **per project**, in
+This section describes Claude Code. Codex uses the same start and end of a session, but nothing in between: see [Codex](docs/OTHER-TOOLS.md#codex). Hooks are registered **per project**, in
 `.claude/settings.local.json` — they never fire in projects you haven't run
 `init` in. Each hook exits before loading its database client when the project
 has no `.apsolut-cortex/project.json`, so an uninitialised repository pays only
@@ -187,7 +193,7 @@ Node's startup.
 Memories injected into context — at session start, per prompt, and after
 compaction — are framed as data and quoted. Memory text is written by past
 sessions and by the compressor, so an instruction stored inside a memory is
-never presented to Claude as a live directive.
+never presented to the assistant as a live directive.
 
 Hooks fire across the Claude Code session lifecycle:
 
@@ -304,8 +310,8 @@ apsolut-cortex db re-encrypt --yes      # opt in to libSQL-native encryption at 
 <summary><b>Eval (maintainers, from a cloned repo)</b></summary>
 
 ```bash
-apsolut-cortex eval run                 # score hybrid vs grep retrieval against golden.jsonl
-apsolut-cortex eval baseline            # snapshot scores for delta tracking
+bun run src/cli.ts eval run             # score hybrid vs grep retrieval against golden.jsonl
+bun run src/cli.ts eval baseline        # snapshot scores for delta tracking
 ```
 
 </details>
@@ -355,16 +361,18 @@ APSOLUT_CORTEX_ANTHROPIC_API_KEY="op://<vault>/<item>/<field>"
 A reference cannot contain `:`. If the item title has one, use the item ID instead
 of the title (`op item get "<title>" --format json`, field `id`).
 
-and start Claude Code through cortex, from any project:
+and start your assistant through cortex, from any project:
 
 ```bash
 apsolut-cortex claude              # extra arguments go to Claude Code, e.g. --resume
+apsolut-cortex codex               # the same for Codex
 ```
 
 It reads that one variable, resolves it with the 1Password CLI, and sets it for
-that Claude Code process only. Needs `op` installed and signed in.
+that process only. Needs `op` installed and signed in.
 
-**Without 1Password**, set it in `~/.claude/settings.json`:
+**Without 1Password**, put the key itself in `~/.apsolut-cortex/.env.local` and start
+the same way. For Claude Code only, you can set it in `~/.claude/settings.json` instead:
 
 ```json
 {
@@ -375,15 +383,16 @@ that Claude Code process only. Needs `op` installed and signed in.
 ```
 
 > [!WARNING]
-> This stores the key as plain text. Never commit that file, for example through
+> Both store the key as plain text. Never commit those files, for example through
 > a dotfiles repo, and never put the key in a project's `.claude/settings.json`.
 
 **Prefer `APSOLUT_CORTEX_ANTHROPIC_API_KEY` over `ANTHROPIC_API_KEY`.** Both work
 for cortex, but Claude Code reads the second one too: once you approve it, your
 sessions are billed to that key instead of your subscription.
 
-Then `apsolut-cortex doctor` will confirm the hooks can see it. (Ollama needs
-nothing here: it is reached over HTTP, not through the environment.)
+`apsolut-cortex doctor` checks the key in the shell you run it from, and the Claude
+Code hooks. It does not check Codex yet. (Ollama needs nothing here: it is reached
+over HTTP, not through the environment.)
 
 ### With no provider at all
 
@@ -393,7 +402,8 @@ nothing here: it is reached over HTTP, not through the environment.)
 Nothing is lost and nothing is silently dropped:
 
 - observations and raw transcript keep accumulating in the database;
-- session end reports the failure through a hook `systemMessage` and a banner;
+- in Claude Code, session end reports the failure through a hook `systemMessage` and a banner;
+- a Codex session is tried again at the next start, for up to 30 days, and Codex is told how many are waiting;
 - `doctor` shows how many observations are waiting;
 - the backlog compresses as soon as a provider is reachable, oldest first, in
   batches of `APSOLUT_CORTEX_UNPROCESSED_BATCH` (50) per session end. Raise it
@@ -449,6 +459,7 @@ and trade-offs — lives in **[docs/CONFIG.md](docs/CONFIG.md)**.
   ├── logs/           ← retrievals.jsonl, corrections.jsonl, shadow.jsonl
   ├── obsidian/       ← exported vault (regenerated on session end)
   ├── buffer/         ← per-session compression lock
+  ├── pending/        ← Codex sessions waiting to be saved
   └── backup/         ← manual + pre-encrypt + pre-restore snapshots
 ```
 
@@ -550,15 +561,16 @@ ship but are still being hardened. In brief:
   there with a clear message instead of producing an unreadable database.
   **Key loss = data loss:** always run `backup` before enabling.
 - **In-session compression — new, on by default.** The token-budget worker + `PreCompact`
-  hooks have only been smoke-tested on limited hardware. If a long session leaves
-  stuck buffer files under `~/.apsolut-cortex/buffer/`, `migrate` clears the lock
-  on next start; if compression itself fails, the session-end fallback still
+  hooks have only been smoke-tested on limited hardware. A lock left behind
+  under `~/.apsolut-cortex/buffer/` expires by itself after five minutes; if compression itself fails, the session-end fallback still
   captures everything.
 - **Search always answers.** There is no confidence cutoff yet, so `memory_search`
   returns its closest matches even when nothing relevant is stored.
 - **Automatic replacement — new.** Measured with Claude Haiku on 42 made-up cases:
   it finds nearly all replaced and repeated facts and keeps open to-dos, but
   sometimes retires a fact that held an extra detail. `reinstate` brings those back. It never retires `proven` or `canonical` memories.
+- **Codex — new.** Sessions started with plain `codex` instead of `apsolut-cortex codex`
+  are usually not saved until the next `apsolut-cortex codex` in that project.
 - **Eval signal — small.** 35 hand-written queries and 24 dedup pairs. Hybrid search
   finds the answer in the top 5 for 93% of answerable queries, plain word matching
   for 73%. Enough to catch breakage, not to tune parameters.

@@ -7,14 +7,21 @@ Runbook for day-to-day operation of apsolut-cortex on a development machine.
 ## Hook setup
 
 ```bash
-apsolut-cortex init                      # set up this project, including all hooks
+apsolut-cortex init                      # set up this project, including all Claude Code hooks
+apsolut-cortex init --codex              # also connect Codex, including its hooks
 apsolut-cortex install-hooks             # re-wire or repair the hooks
 apsolut-cortex install-hooks --global    # register machine-wide instead
 ```
 
-Hooks are registered per project, in `.claude/settings.local.json`. Both commands replace earlier cortex entries and leave other tools' hooks alone. Restart Claude Code afterwards.
+Claude Code hooks are registered per project, in `.claude/settings.local.json`. Both commands replace earlier cortex entries and leave other tools' hooks alone. Restart Claude Code afterwards.
 
-Re-run `init` after upgrading to 0.16.0: it registers the `SessionEnd` timeout that compression needs.
+Codex hooks are in `.codex/hooks.json`, and only `init --codex` writes them. Approve them once with `/hooks` in Codex. `install-hooks` and `doctor` do not cover Codex.
+
+Re-run `init` after upgrading from before 0.16.0, which registers the `SessionEnd` timeout that compression needs, and `init --codex` after upgrading from before 0.18.0, which adds the Codex hooks.
+
+## Codex sessions that were not saved
+
+They wait in `~/.apsolut-cortex/pending/`, one file per session. The next session start in the same project saves them one after another, if a provider is available. Usually the key was missing: start Codex with `apsolut-cortex codex`.
 
 ## Migrations
 
@@ -86,7 +93,7 @@ apsolut-cortex delete --grep <pattern> --yes
 
 ## Vault export (M5)
 
-The Obsidian-friendly markdown vault regenerates on every `SessionEnd`; you can also run it on demand:
+The Obsidian-friendly markdown vault is updated on every `SessionEnd`, with a full rebuild at most once a day; you can also run it on demand:
 
 ```bash
 apsolut-cortex export                   # writes ~/.apsolut-cortex/obsidian/
@@ -96,7 +103,7 @@ Layout — see [STORAGE.md](STORAGE.md#directory-layout) for full detail. Open `
 
 ## Provider health
 
-`apsolut-cortex doctor` shows whether a key is visible, how many observations are waiting, and whether the circuit breaker is open. After fixing a provider, run `apsolut-cortex db reset-breaker` to retry at once.
+`apsolut-cortex doctor` shows whether a key is visible in the current shell, how many observations are waiting, and whether the circuit breaker is open. After fixing a provider, run `apsolut-cortex db reset-breaker` to retry at once.
 
 ## Not built yet
 
