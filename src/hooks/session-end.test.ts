@@ -31,7 +31,7 @@ beforeAll(() => {
     async fetch(req) {
       if (!up) return new Response("down", { status: 503 });
       const { prompt } = (await req.json()) as { prompt: string };
-      if (prompt.includes("OLDER facts")) return Response.json({ response: '{"replaced":[]}' });
+      if (prompt.includes("OLDER facts")) return Response.json({ response: '{"replaced":[],"facts":[]}' });
       prompts.push(prompt);
       const memories = [{ tier: "semantic", category: "fact", content: `fact in wording ${prompts.length}` }];
       return Response.json({ response: JSON.stringify({ memories, summary }) });
