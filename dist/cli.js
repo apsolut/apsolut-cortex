@@ -909,26 +909,26 @@ function resolveKey(envFiles) {
     throw new Error(missing ? "the 1Password CLI (`op`) is not installed or not on PATH" : `1Password could not read ${value}`);
   }
 }
-function findClaude() {
+function findTool(tool) {
   if (process.platform !== "win32")
-    return "claude";
+    return tool;
   const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
-  for (const name of ["claude.exe", "claude.cmd"]) {
+  for (const name of [`${tool}.exe`, `${tool}.cmd`]) {
     for (const dir of dirs)
       if (existsSync10(join6(dir, name)))
         return join6(dir, name);
   }
-  throw new Error("`claude` is not on PATH");
+  throw new Error(`\`${tool}\` is not on PATH`);
 }
-function launchClaude(args, envFiles) {
-  const claude = findClaude();
-  const viaShell = claude.endsWith(".cmd");
+function launch(tool, args, envFiles) {
+  const program = findTool(tool);
+  const viaShell = program.endsWith(".cmd");
   if (viaShell && args.some((a) => /["%\r\n]/.test(a))) {
-    throw new Error('arguments containing " or % cannot be passed to claude.cmd; type them inside Claude Code instead');
+    throw new Error(`arguments containing " or % cannot be passed to ${tool}.cmd; type them after it has started instead`);
   }
   const env = { ...process.env, [KEY_VAR]: resolveKey(envFiles) };
   return new Promise((resolve, reject) => {
-    const child = viaShell ? spawn([claude, ...args].map((a) => `"${a}"`).join(" "), { stdio: "inherit", env, shell: true }) : spawn(claude, args, { stdio: "inherit", env });
+    const child = viaShell ? spawn([program, ...args].map((a) => `"${a}"`).join(" "), { stdio: "inherit", env, shell: true }) : spawn(program, args, { stdio: "inherit", env });
     const ignore = () => {};
     process.on("SIGINT", ignore);
     child.on("error", reject);
@@ -996,6 +996,31 @@ function buildHookEntries(hookCmd) {
     SessionEnd: cmd("session-end", { timeout: 60 }),
     PreCompact: cmd("pre-compact", { timeout: 60, asyncRewake: true })
   };
+}
+function buildCodexHookEntries(hookCmd) {
+  const cmd = (name, extra) => [{
+    matcher: "",
+    hooks: [{
+      type: "command",
+      command: `${hookCmd} hook:${name}`,
+      ...hookCmd === "apsolut-cortex" ? { commandWindows: `apsolut-cortex.cmd hook:${name}` } : {},
+      ...extra
+    }]
+  }];
+  return {
+    SessionStart: cmd("session-start", { timeout: 20, additionalContextLimit: 5000 }),
+    SessionEnd: cmd("codex-session-end", { timeout: 3 })
+  };
+}
+function canEditJson(path) {
+  if (!existsSync(path))
+    return true;
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf-8").trim() || "{}");
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
 }
 function writeHooks(settingsPath, entries) {
   try {
@@ -2123,6 +2148,7 @@ var PROJECT_ROOT = process.cwd();
 var CLAUDE_SETTINGS = join7(homedir4(), ".claude", "settings.json");
 var MCP_JSON = join7(PROJECT_ROOT, ".mcp.json");
 var CODEX_CONFIG = join7(PROJECT_ROOT, ".codex", "config.toml");
+var CODEX_HOOKS = join7(PROJECT_ROOT, ".codex", "hooks.json");
 var AGY_CONFIG = join7(PROJECT_ROOT, ".agents", "mcp_config.json");
 var AGENTS_MD = join7(PROJECT_ROOT, "AGENTS.md");
 var PROJECT_APSOLUT = join7(PROJECT_ROOT, ".apsolut-cortex");
@@ -2148,7 +2174,10 @@ switch (cmd) {
     await exportCmd();
     break;
   case "claude":
-    await claudeCmd(process.argv.slice(3));
+    await launchCmd("claude", process.argv.slice(3));
+    break;
+  case "codex":
+    await launchCmd("codex", process.argv.slice(3));
     break;
   case "promote":
     await promoteCmd(process.argv[3]);
@@ -2204,6 +2233,9 @@ switch (cmd) {
   case "hook:session-end":
     await runHook("session-end");
     break;
+  case "hook:codex-session-end":
+    await runHook("codex-session-end");
+    break;
   case "hook:pre-compact":
     await runHook("pre-compact");
     break;
@@ -2230,6 +2262,7 @@ switch (cmd) {
   │    init        Set up memory for a project       │
   │    status      Show memory stats                 │
   │    claude      Start Claude Code with your key   │
+  │    codex       Start Codex with your key         │
   │    migrate     Apply pending schema migrations   │
   │    correct     Flag last retrieval as a miss     │
   │    export      Export memories to Obsidian vault │
@@ -2324,6 +2357,13 @@ ${byHand}
   const hookCmd = IS_DIST ? "apsolut-cortex" : `bun run "${join7(__dirname2, "cli.ts").replace(/\\/g, "/")}"`;
   const hookEntries = buildHookEntries(hookCmd);
   const written = writeHooks(PROJECT_SETTINGS_LOCAL, hookEntries);
+  if (args.includes("--codex")) {
+    const codexHooks = buildCodexHookEntries(hookCmd);
+    const ok = canEditJson(CODEX_HOOKS) && writeHooks(CODEX_HOOKS, codexHooks) !== null;
+    report(ok, ".codex/hooks.json", JSON.stringify({ hooks: codexHooks }, null, 2));
+    if (ok)
+      console.log("[apsolut-cortex]   Codex skips new hooks until you approve them: type /hooks in Codex once.");
+  }
   if (written === null) {
     console.log(`[apsolut-cortex] ✗ Could not write ${PROJECT_SETTINGS_LOCAL}`);
     console.log(`[apsolut-cortex]   Hooks are not installed — fix the permissions and re-run init.`);
@@ -2706,10 +2746,10 @@ async function correctCmd(args) {
     console.log(`[apsolut-cortex]   (pass --with "<correct answer>" to also store the fix as a new memory)`);
   }
 }
-async function claudeCmd(args) {
+async function launchCmd(tool, args) {
   await Promise.resolve().then(() => init_launch());
   try {
-    process.exitCode = await launchClaude(args, [
+    process.exitCode = await launch(tool, args, [
       join7(CORTEX_DIR, ".env.local"),
       join7(PACKAGE_ROOT, ".env.local")
     ]);
@@ -3159,7 +3199,8 @@ function uninstall() {
   for (const [label, path] of [
     [".claude/settings.local.json", PROJECT_SETTINGS_LOCAL],
     [".claude/settings.json", PROJECT_SETTINGS],
-    ["~/.claude/settings.json", CLAUDE_SETTINGS]
+    ["~/.claude/settings.json", CLAUDE_SETTINGS],
+    [".codex/hooks.json", CODEX_HOOKS]
   ]) {
     const removed = stripHooks(path);
     if (removed > 0) {
