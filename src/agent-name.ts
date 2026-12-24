@@ -5,10 +5,13 @@
  * assistants, so it is cut down to a short label that cannot carry a sentence.
  */
 
+/** What the tools really send, e.g. "codex-mcp-client" or "grok-shell-<server name>". */
+const KNOWN = ["claude-code", "codex", "antigravity", "grok"];
+
 export function agentLabel(clientName: unknown): string | null {
   if (typeof clientName !== "string") return null;
   const label = clientName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32).replace(/^-+|-+$/g, "");
-  return label || null;
+  return KNOWN.find((name) => label === name || label.startsWith(`${name}-`)) ?? (label || null);
 }
 
 /** Other tools can run Claude Code's hooks too, so only its own session files count. */
