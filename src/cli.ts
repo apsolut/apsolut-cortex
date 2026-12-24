@@ -31,6 +31,10 @@ import {
   stripHooks,
   writeHooks,
 } from "./hook-settings.js";
+import {
+  codexTable, removeCodexConfig, removeInstructions, removeMcpJson,
+  writeCodexConfig, writeInstructions, writeMcpJson,
+} from "./agent-setup.js";
 import { registerProject } from "./registry.js";
 import {
   getDb,
@@ -77,6 +81,9 @@ const PKG_VERSION = JSON.parse(readFileSync(join(PACKAGE_ROOT, "package.json"), 
 const PROJECT_ROOT = process.cwd();
 const CLAUDE_SETTINGS = join(homedir(), ".claude", "settings.json");
 const MCP_JSON = join(PROJECT_ROOT, ".mcp.json");
+const CODEX_CONFIG = join(PROJECT_ROOT, ".codex", "config.toml");
+const AGY_CONFIG = join(PROJECT_ROOT, ".agents", "mcp_config.json");
+const AGENTS_MD = join(PROJECT_ROOT, "AGENTS.md");
 const PROJECT_APSOLUT = join(PROJECT_ROOT, ".apsolut-cortex");
 const PROJECT_CONFIG = join(PROJECT_APSOLUT, "project.json");
 /**
@@ -100,7 +107,7 @@ const PROJECT_SETTINGS = join(PROJECT_CLAUDE_DIR, "settings.json");
 const cmd = process.argv[2];
 
 switch (cmd) {
-  case "init":               await init(); break;
+  case "init":               await init(process.argv.slice(3)); break;
   case "status":             await status(); break;
   case "migrate":            await migrate(); break;
   case "correct":            await correctCmd(process.argv.slice(3)); break;
@@ -183,7 +190,14 @@ async function runHook(name: string) {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 
-async function init() {
+async function init(args: string[]) {
+  const unknown = args.filter((a) => a !== "--codex" && a !== "--agy");
+  if (unknown.length > 0) {
+    console.error(`[apsolut-cortex] Unknown option: ${unknown.join(" ")}. Usage: apsolut-cortex init [--codex] [--agy]`);
+    process.exitCode = 1;
+    return;
+  }
+
   console.log("\n[apsolut-cortex] init\n");
 
   if (!existsSync(PROJECT_APSOLUT)) {
@@ -222,19 +236,21 @@ async function init() {
   const mcpCommand = IS_DIST ? "node" : "bun";
   const mcpArgs = [mcpServerPath];
 
-  let mcp: Record<string, unknown> = {};
-  if (existsSync(MCP_JSON)) {
-    try { mcp = JSON.parse(readFileSync(MCP_JSON, "utf-8")); } catch {}
-  }
-  const servers = (mcp.mcpServers as Record<string, unknown>) ?? {};
-  servers["apsolut-cortex"] = {
-    command: mcpCommand,
-    args: mcpArgs,
-    env: { APSOLUT_PROJECT_PATH: PROJECT_ROOT },
+  const server = { command: mcpCommand, args: mcpArgs, env: { APSOLUT_PROJECT_PATH: PROJECT_ROOT } };
+  const report = (ok: boolean, file: string, byHand: string) => {
+    if (ok) return console.log(`[apsolut-cortex] ✓ Written ${file}`);
+    console.log(`[apsolut-cortex] ✗ ${file} has a form init cannot edit safely, so it was left alone. Add this yourself:\n\n${byHand}\n`);
+    process.exitCode = 1;
   };
-  mcp.mcpServers = servers;
-  writeFileSync(MCP_JSON, JSON.stringify(mcp, null, 2));
-  console.log(`[apsolut-cortex] ✓ Written .mcp.json`);
+  const asJson = JSON.stringify({ mcpServers: { "apsolut-cortex": server } }, null, 2);
+  report(writeMcpJson(MCP_JSON, server), ".mcp.json", asJson);
+  if (args.includes("--codex")) report(writeCodexConfig(CODEX_CONFIG, server), ".codex/config.toml", codexTable(server));
+  if (args.includes("--agy")) report(writeMcpJson(AGY_CONFIG, server), ".agents/mcp_config.json", asJson);
+  if (args.length > 0) {
+    writeInstructions(AGENTS_MD);
+    console.log("[apsolut-cortex] ✓ Added the memory instructions to AGENTS.md");
+    console.log("[apsolut-cortex]   Trust this folder in each tool. The config files hold paths from this machine: keep them out of git.");
+  }
 
   // Hooks — use the binary name when installed via npm
   const hookCmd = IS_DIST
@@ -1195,15 +1211,13 @@ async function evalCmd(subcommand: string | undefined) {
 // ── Uninstall ─────────────────────────────────────────────────────────────────
 
 function uninstall() {
-  if (existsSync(MCP_JSON)) {
-    try {
-      const mcp = JSON.parse(readFileSync(MCP_JSON, "utf-8"));
-      if ((mcp.mcpServers as Record<string, unknown>)?.["apsolut-cortex"]) {
-        delete (mcp.mcpServers as Record<string, unknown>)["apsolut-cortex"];
-        writeFileSync(MCP_JSON, JSON.stringify(mcp, null, 2));
-        console.log("[apsolut-cortex] ✓ Removed from .mcp.json");
-      }
-    } catch {}
+  for (const [label, removed] of [
+    [".mcp.json", removeMcpJson(MCP_JSON)],
+    [".agents/mcp_config.json", removeMcpJson(AGY_CONFIG)],
+    [".codex/config.toml", removeCodexConfig(CODEX_CONFIG)],
+    ["AGENTS.md", removeInstructions(AGENTS_MD)],
+  ] as const) {
+    if (removed) console.log(`[apsolut-cortex] ✓ Removed from ${label}`);
   }
 
   // Clean every scope cortex has ever written to: this project's local and
