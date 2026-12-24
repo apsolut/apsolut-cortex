@@ -4,6 +4,7 @@ REVIEW-*.md
 # Per-project identity (generated on init, unique per install)
 .apsolut-cortex/
 
+
 # Local environment
 .env
 .env.*
@@ -39,3 +40,4 @@ graphify-out/
 
 # apsolut vault — private working notes, never committed or published
 .apsolut/
+.apsolut-agents/
