@@ -35,8 +35,8 @@ ages out does not.
 
 Since 0.17.0 the model is also asked which new memories only repeat an older one.
 Those are superseded by the original, so the same undo applies. It is a separate
-request: asked both questions at once, the model wrongly replaced 13 facts in the
-eval, against 2 with the replacement question alone. A repeat may point at a
+request: asked both questions at once, the model linked 119 of 130 replaced facts
+correctly in the eval, against 129 with the replacement question alone. A repeat may point at a
 `proven` or `canonical` memory, since that one is kept.
 
 ## Rejected
