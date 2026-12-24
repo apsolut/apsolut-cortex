@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **An outdated memory could stay active after its rule changed.** Each new memory was compared with only the four closest older ones. It is now compared with up to fifteen, and a check that could not run is repeated at the next session end.
 - A session that did no work on the project replaced the recap with one about nothing.
 
+### Known limits
+- When Claude repeats remembered facts in its answer, some are still stored again in other words.
+- The replacement check can still retire an open question or task along with the rule it mentions. `apsolut-cortex reinstate` brings it back.
+
 ### Added
 - `evals/replacements.ts`: how well the model spots replaced facts. Run by hand, since it calls the provider.
 
