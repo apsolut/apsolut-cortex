@@ -190,6 +190,9 @@ never presented to Claude as a live directive.
 
 Hooks fire across the Claude Code session lifecycle:
 
+<details>
+<summary><b>What happens at session start, during the session and at the end</b></summary>
+
 **Session start**
 - Recap of the last session injected: what was done, what is unfinished, what comes next
 - Top relevant memories loaded
@@ -216,6 +219,8 @@ Hooks fire across the Claude Code session lifecycle:
 - Token budget exceeded → detached background worker compresses mid-session, never blocking tool execution
 - `PreCompact` event → safety capture before Claude Code compacts its own context; runs in the background (`asyncRewake`) on Claude Code ≥ 2.1.196 and wakes Claude if the capture fails
 - After compaction → `SessionStart` re-fires with `source: "compact"` and cortex re-injects the top corrections/decisions, so the post-compaction context isn't memory-blind
+
+</details>
 
 ---
 
@@ -257,7 +262,9 @@ apsolut-cortex correct          # flag the most recent retrieval as a miss
 apsolut-cortex correct --with "the correct answer"   # …and store the fix as a new memory
 ```
 
-**Curation**
+<details>
+<summary><b>Curation: trust, tags, bring back, delete</b></summary>
+
 ```bash
 apsolut-cortex promote <id>             # walk trust tier up: observed → … → canonical
 apsolut-cortex demote <id>              # walk it back down
@@ -272,7 +279,11 @@ apsolut-cortex delete --grep <pattern> --yes
 # all bulk deletes show a preview and refuse without --yes
 ```
 
-**Ops**
+</details>
+
+<details>
+<summary><b>Maintenance: backup, restore, migrate, encryption</b></summary>
+
 ```bash
 apsolut-cortex migrate                  # apply pending schema migrations
 apsolut-cortex backup                   # consistent snapshot under ~/.apsolut-cortex/backup/
@@ -285,11 +296,17 @@ apsolut-cortex db re-encrypt            # dry-run encryption migration plan
 apsolut-cortex db re-encrypt --yes      # opt in to libSQL-native encryption at rest
 ```
 
-**Eval** *(maintainer-only, run from a cloned repo)*
+</details>
+
+<details>
+<summary><b>Eval (maintainers, from a cloned repo)</b></summary>
+
 ```bash
 apsolut-cortex eval run                 # score hybrid vs grep retrieval against golden.jsonl
 apsolut-cortex eval baseline            # snapshot scores for delta tracking
 ```
+
+</details>
 
 ---
 
@@ -368,6 +385,9 @@ nothing here: it is reached over HTTP, not through the environment.)
 
 ### With no provider at all
 
+<details>
+<summary><b>What happens to your data, and how to recover</b></summary>
+
 Nothing is lost and nothing is silently dropped:
 
 - observations and raw transcript keep accumulating in the database;
@@ -386,12 +406,17 @@ If you have just fixed a provider and do not want to wait out the cooldown:
 apsolut-cortex db reset-breaker
 ```
 
+</details>
+
 ---
 
 ## Configuration
 
 All env vars use the `APSOLUT_CORTEX_` prefix and have sane defaults — most
-people never set one. The five most commonly tweaked:
+people never set one.
+
+<details>
+<summary><b>The most commonly changed settings</b></summary>
 
 | Env var | Default | What it does |
 |---|---|---|
@@ -402,12 +427,17 @@ people never set one. The five most commonly tweaked:
 | `APSOLUT_CORTEX_DUPLICATE_THRESHOLD` | `0.92` | Cosine similarity floor for the dedup-on-insert check. |
 | `APSOLUT_CORTEX_SHADOW` | _(unset)_ | When truthy, retrieval logs to `~/.apsolut-cortex/logs/shadow.jsonl` without injecting. |
 
+</details>
+
 The full reference — every tuning variable, grouped by concern with descriptions
 and trade-offs — lives in **[docs/CONFIG.md](docs/CONFIG.md)**.
 
 ---
 
 ## Storage
+
+<details>
+<summary><b>Files on disk</b></summary>
 
 ```
 ~/.apsolut-cortex/
@@ -419,6 +449,8 @@ and trade-offs — lives in **[docs/CONFIG.md](docs/CONFIG.md)**.
   ├── buffer/         ← per-session compression lock
   └── backup/         ← manual + pre-encrypt + pre-restore snapshots
 ```
+
+</details>
 
 All projects share one DB, namespaced by project UUID. No data leaves your
 machine except what you send to the Anthropic API for session compression.
@@ -465,6 +497,9 @@ useful. Canonical memories never decay.
 
 ### Windows: hooks not firing?
 
+<details>
+<summary><b>Cause and fix</b></summary>
+
 Claude Code runs **all** command-type hooks through **Git Bash** on Windows —
 not cmd, not PowerShell, not WSL. It resolves the real bash at
 `<git>\usr\bin\bash.exe`. If that binary is missing, every hook (from cortex or
@@ -495,6 +530,8 @@ extra config. If you have a real bash in a non-standard location, set
 Run `apsolut-cortex doctor` to diagnose it — it **actually runs** your resolved
 bash (not just a file check), so it catches broken wrappers and prints the exact
 remedy; `init` warns at install time too.
+
+</details>
 
 ---
 
