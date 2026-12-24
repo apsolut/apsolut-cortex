@@ -608,6 +608,11 @@ async function status() {
   });
   const byTrust = byTrustResult.rows as unknown as Array<{ trust: string; n: number }>;
 
+  const byAgentResult = await db.execute({
+    sql: "SELECT agent, COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL AND agent IS NOT NULL GROUP BY agent ORDER BY n DESC",
+    args: [project.id],
+  });
+
   const recentResult = await db.execute({
     sql: `SELECT summary, started_at FROM sessions
           WHERE project_id = ? AND summary IS NOT NULL
@@ -626,6 +631,8 @@ async function status() {
   console.log(`  ${bl(`Memories : ${total}`)}`);
   console.log(`  ${bl(`Sessions : ${sessions}`)}`);
   byTrust.forEach((r) => console.log(`  ${bl(`  ${r.trust}: ${r.n}`)}`));
+
+  byAgentResult.rows.forEach((r) => console.log(`  ${bl(`  saved by ${r.agent}: ${r.n}`)}`));
 
   if (recent.length) {
     console.log(`  ├${hr}┤`);

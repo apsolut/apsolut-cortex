@@ -557,6 +557,21 @@ var init__008_session_progress = __esm(() => {
   _008_session_progress_default = migration8;
 });
 
+// src/migrations/009-memory-agent.ts
+var migration9, _009_memory_agent_default;
+var init__009_memory_agent = __esm(() => {
+  migration9 = {
+    name: "009-memory-agent",
+    async up(client) {
+      const columns = await client.execute("PRAGMA table_info(memories)");
+      if (!columns.rows.some((r) => r.name === "agent")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN agent TEXT");
+      }
+    }
+  };
+  _009_memory_agent_default = migration9;
+});
+
 // src/migrations/runner.ts
 async function runMigrations(client, migrations = MIGRATIONS) {
   await ensureMigrationsTable(client);
@@ -649,6 +664,7 @@ var init_runner = __esm(() => {
   init__006_decay_clock();
   init__007_supersession();
   init__008_session_progress();
+  init__009_memory_agent();
   MIGRATIONS = [
     _001_initial_schema_default,
     _002_range_linked_memories_default,
@@ -657,7 +673,8 @@ var init_runner = __esm(() => {
     _005_observation_prompt_id_default,
     _006_decay_clock_default,
     _007_supersession_default,
-    _008_session_progress_default
+    _008_session_progress_default,
+    _009_memory_agent_default
   ];
 });
 
@@ -808,6 +825,7 @@ function rowToMemory(r) {
     content: r.content,
     context: r.context,
     source: r.source,
+    agent: r.agent ?? null,
     embedding: r.embedding,
     weight: r.weight,
     used_count: r.used_count,
@@ -929,9 +947,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -948,7 +966,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   } else {
@@ -957,9 +976,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -975,7 +994,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   }
@@ -1225,6 +1245,12 @@ var init_buffer = __esm(() => {
   BUFFER_DIR = join2(homedir2(), ".apsolut-cortex", "buffer");
   LOCK_TTL_MS = 5 * 60 * 1000;
 });
+
+// src/agent-name.ts
+function agentFromTranscript(path) {
+  return path && /[\\/]\.claude[\\/]projects[\\/]/.test(path) ? "claude-code" : null;
+}
+var init_agent_name = () => {};
 
 // src/embed.ts
 async function getEmbedder() {
@@ -1746,6 +1772,7 @@ async function compressSlice(args) {
         content: mem.content,
         context: mem.context ?? null,
         source,
+        agent: agentFromTranscript(transcriptPath),
         embedding,
         weight: mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1,
         session_id: sessionId,
@@ -1773,6 +1800,7 @@ async function compressSlice(args) {
 }
 var init_compress_runner = __esm(() => {
   init_db();
+  init_agent_name();
   init_embed();
   init_compress();
   init_reconcile();

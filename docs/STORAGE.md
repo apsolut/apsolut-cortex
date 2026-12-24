@@ -38,7 +38,7 @@ Tables:
 | `projects` | 001 | Project registry (id, name, path) |
 | `sessions` | 001, extended by 008 | One row per Claude Code session. 008 added `compressed_to`, the transcript line compression has reached. |
 | `observations` | 001 | Raw signals captured by hooks (tool failures, file reads, corrections) before compression |
-| `memories` | 001, extended by 002, 006, 007, 008 | Compressed memories. M4 added `source_session_id` / `source_start_msg_idx` / `source_end_msg_idx` for `memory_recall`. 007 added `valid_to` (NULL = current) and `superseded_by`. 008 added `replacement_pending`, set until a new memory has been compared with older ones. |
+| `memories` | 001, extended by 002, 006, 007, 008, 009 | Compressed memories. M4 added `source_session_id` / `source_start_msg_idx` / `source_end_msg_idx` for `memory_recall`. 007 added `valid_to` (NULL = current) and `superseded_by`. 008 added `replacement_pending`, set until a new memory has been compared with older ones. 009 added `agent`, the assistant that saved it. |
 | `memories_fts` | 001 | FTS5 virtual table over `memories` (porter ascii) |
 | `file_hashes` | 001 | Per-project config-file hashes for change detection between sessions |
 | `raw_messages` | 003 | Append-only transcript slices, indexed by `(session_id, msg_idx)`. Populated by M6 hooks; `memory_recall` reads from here. |

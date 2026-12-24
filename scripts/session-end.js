@@ -442,6 +442,18 @@ var migration8 = {
 };
 var _008_session_progress_default = migration8;
 
+// src/migrations/009-memory-agent.ts
+var migration9 = {
+  name: "009-memory-agent",
+  async up(client) {
+    const columns = await client.execute("PRAGMA table_info(memories)");
+    if (!columns.rows.some((r) => r.name === "agent")) {
+      await client.execute("ALTER TABLE memories ADD COLUMN agent TEXT");
+    }
+  }
+};
+var _009_memory_agent_default = migration9;
+
 // src/migrations/runner.ts
 var MIGRATIONS = [
   _001_initial_schema_default,
@@ -451,7 +463,8 @@ var MIGRATIONS = [
   _005_observation_prompt_id_default,
   _006_decay_clock_default,
   _007_supersession_default,
-  _008_session_progress_default
+  _008_session_progress_default,
+  _009_memory_agent_default
 ];
 var LOCK_TIMEOUT_MS = 30000;
 var LOCK_WAIT_MS = 5000;
@@ -668,6 +681,7 @@ function rowToMemory(r) {
     content: r.content,
     context: r.context,
     source: r.source,
+    agent: r.agent ?? null,
     embedding: r.embedding,
     weight: r.weight,
     used_count: r.used_count,
@@ -826,9 +840,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -845,7 +859,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   } else {
@@ -854,9 +869,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -872,7 +887,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   }
@@ -1465,6 +1481,7 @@ function frontmatter(m, projectName) {
     ["created_at", isoDate(m.created_at)],
     ["last_used", m.last_used ? isoDate(m.last_used) : null],
     ["source", m.source],
+    ["agent", m.agent],
     ["source_session_id", m.source_session_id],
     ["valid_to", m.valid_to ? isoDate(m.valid_to) : null],
     ["superseded_by", m.superseded_by]
@@ -1754,6 +1771,11 @@ async function exportVault(db, opts = {}) {
   };
 }
 
+// src/agent-name.ts
+function agentFromTranscript(path) {
+  return path && /[\\/]\.claude[\\/]projects[\\/]/.test(path) ? "claude-code" : null;
+}
+
 // src/transcript.ts
 import { existsSync as existsSync4, readFileSync as readFileSync2 } from "fs";
 
@@ -1967,6 +1989,7 @@ async function compressSlice(args) {
         content: mem.content,
         context: mem.context ?? null,
         source,
+        agent: agentFromTranscript(transcriptPath),
         embedding,
         weight: mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1,
         session_id: sessionId,

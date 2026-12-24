@@ -26,6 +26,7 @@ import {
   type MemoryTier,
   type MemoryCategory,
 } from "./db.js";
+import { agentFromTranscript } from "./agent-name.js";
 import { embed } from "./embed.js";
 import { compressSession } from "./compress.js";
 import { retireReplaced } from "./reconcile.js";
@@ -144,6 +145,7 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
         content: mem.content,
         context: mem.context ?? null,
         source,
+        agent: agentFromTranscript(transcriptPath),
         embedding,
         weight: mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1.0,
         session_id: sessionId,

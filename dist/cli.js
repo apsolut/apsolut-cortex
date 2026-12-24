@@ -386,6 +386,21 @@ var init__008_session_progress = __esm(() => {
   _008_session_progress_default = migration8;
 });
 
+// src/migrations/009-memory-agent.ts
+var migration9, _009_memory_agent_default;
+var init__009_memory_agent = __esm(() => {
+  migration9 = {
+    name: "009-memory-agent",
+    async up(client) {
+      const columns = await client.execute("PRAGMA table_info(memories)");
+      if (!columns.rows.some((r) => r.name === "agent")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN agent TEXT");
+      }
+    }
+  };
+  _009_memory_agent_default = migration9;
+});
+
 // src/migrations/runner.ts
 async function runMigrations(client, migrations = MIGRATIONS) {
   await ensureMigrationsTable(client);
@@ -478,6 +493,7 @@ var init_runner = __esm(() => {
   init__006_decay_clock();
   init__007_supersession();
   init__008_session_progress();
+  init__009_memory_agent();
   MIGRATIONS = [
     _001_initial_schema_default,
     _002_range_linked_memories_default,
@@ -486,7 +502,8 @@ var init_runner = __esm(() => {
     _005_observation_prompt_id_default,
     _006_decay_clock_default,
     _007_supersession_default,
-    _008_session_progress_default
+    _008_session_progress_default,
+    _009_memory_agent_default
   ];
 });
 
@@ -633,6 +650,7 @@ function rowToMemory(r) {
     content: r.content,
     context: r.context,
     source: r.source,
+    agent: r.agent ?? null,
     embedding: r.embedding,
     weight: r.weight,
     used_count: r.used_count,
@@ -673,9 +691,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -692,7 +710,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   } else {
@@ -701,9 +720,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -719,7 +738,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   }
@@ -1567,6 +1587,7 @@ function frontmatter(m, projectName) {
     ["created_at", isoDate(m.created_at)],
     ["last_used", m.last_used ? isoDate(m.last_used) : null],
     ["source", m.source],
+    ["agent", m.agent],
     ["source_session_id", m.source_session_id],
     ["valid_to", m.valid_to ? isoDate(m.valid_to) : null],
     ["superseded_by", m.superseded_by]
@@ -2577,6 +2598,10 @@ async function status() {
     args: [project.id]
   });
   const byTrust = byTrustResult.rows;
+  const byAgentResult = await db.execute({
+    sql: "SELECT agent, COUNT(*) as n FROM memories WHERE project_id = ? AND valid_to IS NULL AND agent IS NOT NULL GROUP BY agent ORDER BY n DESC",
+    args: [project.id]
+  });
   const recentResult = await db.execute({
     sql: `SELECT summary, started_at FROM sessions
           WHERE project_id = ? AND summary IS NOT NULL
@@ -2597,6 +2622,7 @@ async function status() {
   console.log(`  ${bl(`Memories : ${total}`)}`);
   console.log(`  ${bl(`Sessions : ${sessions}`)}`);
   byTrust.forEach((r) => console.log(`  ${bl(`  ${r.trust}: ${r.n}`)}`));
+  byAgentResult.rows.forEach((r) => console.log(`  ${bl(`  saved by ${r.agent}: ${r.n}`)}`));
   if (recent.length) {
     console.log(`  ├${hr}┤`);
     console.log(`  ${bl("Recent sessions:")}`);

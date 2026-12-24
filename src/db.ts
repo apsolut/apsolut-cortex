@@ -102,6 +102,7 @@ export function rowToMemory(r: Row): Memory {
     content: r.content as string,
     context: r.context as string | null,
     source: r.source as string,
+    agent: (r.agent as string | null) ?? null,
     embedding: r.embedding as ArrayBuffer | null,
     weight: r.weight as number,
     used_count: r.used_count as number,
@@ -148,6 +149,8 @@ export interface Memory {
   content: string;
   context: string | null;
   source: string;
+  /** Assistant that saved it. NULL = unknown. */
+  agent: string | null;
   embedding: ArrayBuffer | null;
   weight: number;
   used_count: number;
@@ -439,6 +442,7 @@ export async function insertMemory(
     source_end_msg_idx?: number | null;
     /** Compare with older memories later; see retireReplaced. */
     replacement_pending?: boolean;
+    agent?: string | null;
   }
 ): Promise<string> {
   const id = crypto.randomUUID();
@@ -465,14 +469,14 @@ export async function insertMemory(
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, m.project_id, tier, category, trust,
         content, context, m.source,
         vecToSql(m.embedding), m.weight, Date.now(), m.session_id ?? null,
-        srcSession, srcStart, srcEnd, m.replacement_pending ? 1 : 0,
+        srcSession, srcStart, srcEnd, m.replacement_pending ? 1 : 0, m.agent ?? null,
       ],
     });
   } else {
@@ -481,14 +485,14 @@ export async function insertMemory(
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, m.project_id, tier, category, trust,
         content, context, m.source,
         m.weight, Date.now(), m.session_id ?? null,
-        srcSession, srcStart, srcEnd, m.replacement_pending ? 1 : 0,
+        srcSession, srcStart, srcEnd, m.replacement_pending ? 1 : 0, m.agent ?? null,
       ],
     });
   }

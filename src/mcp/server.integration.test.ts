@@ -103,7 +103,7 @@ interface RpcResponse {
 }
 
 /** Run one server process, send the given requests, collect the responses. */
-function rpc(requests: object[]): Promise<RpcResponse[]> {
+function rpc(requests: object[], client = "test", env: Record<string, string> = {}): Promise<RpcResponse[]> {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(process.execPath, [SERVER], {
       env: {
@@ -112,6 +112,7 @@ function rpc(requests: object[]): Promise<RpcResponse[]> {
         USERPROFILE: home,
         APSOLUT_PROJECT_PATH: projectDir,
         APSOLUT_CORTEX_SHADOW: "",
+        ...env,
       },
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -139,7 +140,7 @@ function rpc(requests: object[]): Promise<RpcResponse[]> {
       jsonrpc: "2.0", id: 0, method: "initialize",
       params: {
         protocolVersion: "2025-06-18", capabilities: {},
-        clientInfo: { name: "test", version: "1" },
+        clientInfo: { name: client, version: "1" },
       },
     };
     child.stdin.write([init, ...requests].map((r) => JSON.stringify(r)).join("\n") + "\n");
@@ -271,3 +272,17 @@ describe("MCP tool surface", () => {
     expect(textOf(unknown)).toContain("Unknown tool");
   }, 30_000);
 });
+
+test("a stored memory records which assistant saved it", async () => {
+  const offline = { HTTPS_PROXY: "http://127.0.0.1:1", https_proxy: "http://127.0.0.1:1" };
+  const store = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "memory_store", arguments: { content: "exports are CSV" } } };
+  const search = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "memory_search", arguments: { query: "exports" } } };
+  const stored = (await rpc([store], "codex-mcp-client", offline)).find((r) => r.id === 1);
+  expect(stored?.result?.isError).toBeFalsy();
+  const found = (await rpc([search], "test", offline)).find((r) => r.id === 2);
+  expect(found?.result?.content?.[0]?.text).toContain("saved by codex");
+  const db = createClient({ url: `file:${DB_IN_HOME()}` });
+  const rows = await db.execute("SELECT agent FROM memories WHERE content = 'exports are CSV'");
+  expect(rows.rows.map((r) => r.agent)).toEqual(["codex"]);
+  db.close();
+}, 20_000);

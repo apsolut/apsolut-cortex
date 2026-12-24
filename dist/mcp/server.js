@@ -404,6 +404,18 @@ var migration8 = {
 };
 var _008_session_progress_default = migration8;
 
+// src/migrations/009-memory-agent.ts
+var migration9 = {
+  name: "009-memory-agent",
+  async up(client) {
+    const columns = await client.execute("PRAGMA table_info(memories)");
+    if (!columns.rows.some((r) => r.name === "agent")) {
+      await client.execute("ALTER TABLE memories ADD COLUMN agent TEXT");
+    }
+  }
+};
+var _009_memory_agent_default = migration9;
+
 // src/migrations/runner.ts
 var MIGRATIONS = [
   _001_initial_schema_default,
@@ -413,7 +425,8 @@ var MIGRATIONS = [
   _005_observation_prompt_id_default,
   _006_decay_clock_default,
   _007_supersession_default,
-  _008_session_progress_default
+  _008_session_progress_default,
+  _009_memory_agent_default
 ];
 var LOCK_TIMEOUT_MS = 30000;
 var LOCK_WAIT_MS = 5000;
@@ -630,6 +643,7 @@ function rowToMemory(r) {
     content: r.content,
     context: r.context,
     source: r.source,
+    agent: r.agent ?? null,
     embedding: r.embedding,
     weight: r.weight,
     used_count: r.used_count,
@@ -700,9 +714,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -719,7 +733,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   } else {
@@ -728,9 +743,9 @@ async function insertMemory(db, m) {
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
                source_session_id, source_start_msg_idx, source_end_msg_idx,
-               replacement_pending)
+               replacement_pending, agent)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -746,7 +761,8 @@ async function insertMemory(db, m) {
         srcSession,
         srcStart,
         srcEnd,
-        m.replacement_pending ? 1 : 0
+        m.replacement_pending ? 1 : 0,
+        m.agent ?? null
       ]
     });
   }
@@ -909,6 +925,15 @@ var MAX_RELATED = 4;
 async function findRelated(db, projectId, embedding) {
   const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
   return near.filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD).map(({ id, content, trust, created_at }) => ({ id, content, trust, created_at }));
+}
+
+// src/agent-name.ts
+var KNOWN = ["claude-code", "codex", "antigravity", "grok"];
+function agentLabel(clientName) {
+  if (typeof clientName !== "string")
+    return null;
+  const label = clientName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32).replace(/^-+|-+$/g, "");
+  return KNOWN.find((name) => label === name || label.startsWith(`${name}-`)) ?? (label || null);
 }
 
 // src/embed.ts
@@ -1084,6 +1109,7 @@ function rowToMemory2(r) {
     content: r.content,
     context: r.context,
     source: r.source,
+    agent: r.agent ?? null,
     embedding: r.embedding,
     weight: r.weight,
     used_count: r.used_count,
@@ -1611,7 +1637,7 @@ You can store something with memory_store.`);
           const age = Math.round((Date.now() - r.created_at) / (24 * 60 * 60 * 1000));
           return [
             `[${i + 1}] ID: ${r.id}`,
-            `    ${r.tier}/${r.category} \xB7 trust: ${r.trust} \xB7 weight: ${r.weight.toFixed(2)} \xB7 ${age}d ago`,
+            `    ${r.tier}/${r.category} \xB7 trust: ${r.trust} \xB7 weight: ${r.weight.toFixed(2)} \xB7 ${age}d ago${r.agent ? ` \xB7 saved by ${r.agent}` : ""}`,
             `    ${fenceContent(r.content)}`,
             r.context ? `    Context: ${fenceContent(r.context)}` : ""
           ].filter(Boolean).join(`
@@ -1673,6 +1699,7 @@ Call memory_rate(id, score) after using these.`);
           content,
           context,
           source: "manual",
+          agent: agentLabel(server.getClientVersion()?.name),
           embedding: embeddingRaw,
           weight,
           session_id: null
@@ -1740,6 +1767,7 @@ Call memory_rate(id, score) after using these.`);
             content: correction,
             context: `Replaced wrong memory ${id}`,
             source: "manual",
+            agent: agentLabel(server.getClientVersion()?.name),
             embedding,
             weight: CORTEX_CORRECTION_WEIGHT2,
             session_id: null
