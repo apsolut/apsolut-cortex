@@ -6,18 +6,30 @@
 > ideally as a 1Password reference, or run [Ollama](docs/OLLAMA.md) locally.
 > Never commit a key.
 
-> **Persistent memory for Claude Code.** Corrections, decisions, and patterns that survive across sessions — so Claude stops repeating mistakes and forgetting what you decided last week.
+> **Persistent memory for coding agents.** Corrections, decisions, and patterns that survive across sessions. Automatic in Claude Code, and shared with Codex, Antigravity, Grok and other MCP clients.
 
 [![npm version](https://img.shields.io/npm/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
 [![node](https://img.shields.io/node/v/apsolut-cortex)](https://www.npmjs.com/package/apsolut-cortex)
 [![license](https://img.shields.io/npm/l/apsolut-cortex)](LICENSE)
 
-Claude Code forgets everything between sessions. `apsolut-cortex` gives it a
-durable, local memory: it captures tool failures, decisions, and your
+Coding agents forget everything between sessions. `apsolut-cortex` gives them one
+durable, local memory per project. In Claude Code it captures tool failures, decisions, and your
 corrections as they happen, compresses them into concise memories at the end of
 each session, and injects the relevant ones back at the start of the next. All
 of it runs automatically through Claude Code hooks — install once, then forget
 it's there.
+
+Other assistants search and save in the same memory through MCP:
+
+| | Search and save | Automatic capture and session start |
+|---|---|---|
+| **Claude Code** | yes | yes |
+| **Codex, Antigravity** | yes, with `init --codex --agy` | not yet |
+| **Grok** | yes, reads the `.mcp.json` from `init` | untested |
+| **Other MCP clients** | yes, set up by hand | no |
+
+Without automatic capture, a memory is saved only when the assistant calls
+`memory_store`. Setup and limits: [Codex, Antigravity and Grok](docs/OTHER-TOOLS.md).
 
 Everything lives on your machine in a single SQLite-compatible database. Nothing
 leaves except what you send to the Anthropic API for session compression (and
@@ -70,6 +82,12 @@ apsolut-cortex init
 
 Restart Claude Code. Done.
 
+Using Codex or Antigravity in the project too?
+
+```bash
+apsolut-cortex init --codex --agy    # leave out the one you don't use
+```
+
 **Requirements**
 
 - **Node.js ≥ 20**
@@ -98,7 +116,7 @@ npm link
 
 ## Quick start
 
-After `init` and a restart, memory is fully automatic. To interact with it
+After `init` and a restart, memory is fully automatic in Claude Code. To interact with it
 directly, use the slash commands inside Claude Code:
 
 ```
@@ -138,7 +156,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 | **Visibility layer** | `export` writes one markdown file per memory to an Obsidian-browseable vault, with compiled index / by-category / by-project / health views. Auto-exports on session end. |
 | **Curation CLI** | `promote` / `demote` trust tiers, `tag` / `untag`, `grep`, and guarded single or bulk `delete` (every bulk delete previews and refuses without `--yes`). |
 | **Backup & restore** | Snapshot the DB on demand; restore writes a safety snapshot first. |
-| **MCP tools** | Six tools Claude can call directly (see [below](#mcp-tools)). |
+| **MCP tools** | Six tools any connected assistant can call directly (see [below](#mcp-tools)). |
 | **Cross-platform setup** | Works on macOS, Windows, and WSL2. `apsolut-cortex doctor` diagnoses why hooks aren't firing. |
 
 ### 🧪 Experimental
@@ -159,7 +177,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 
 ## How it works
 
-Everything is automatic. Hooks are registered **per project**, in
+This section describes Claude Code, where everything is automatic. Hooks are registered **per project**, in
 `.claude/settings.local.json` — they never fire in projects you haven't run
 `init` in. Each hook exits before loading its database client when the project
 has no `.apsolut-cortex/project.json`, so an uninitialised repository pays only
@@ -205,11 +223,11 @@ Hooks fire across the Claude Code session lifecycle:
 
 These also work from [Codex, Antigravity and Grok](docs/OTHER-TOOLS.md).
 
-Tools Claude can call directly during a session:
+Tools the assistant can call directly during a session:
 
 | Tool | When |
 |------|------|
-| `memory_search(query)` | `/apsolut-recall`, or when Claude is uncertain |
+| `memory_search(query)` | `/apsolut-recall`, or when the assistant is uncertain |
 | `memory_store(content, category, tier, replaces?)` | After a decision or discovery |
 | `memory_rate(id, score)` | After using a retrieved memory (0–3) |
 | `memory_contradict(id, correction? \| replaced_by?)` | When a memory is wrong (deleted, with an optional correction) or outdated (`replaced_by` keeps it as history) |
@@ -223,6 +241,7 @@ Tools Claude can call directly during a session:
 **Setup**
 ```bash
 apsolut-cortex init             # set up memory for this project (full hook set, project-scoped)
+apsolut-cortex init --codex --agy   # also connect Codex and Antigravity
 apsolut-cortex install-hooks    # re-wire or repair the hook set (--global for machine-wide)
 apsolut-cortex doctor           # check project, hooks, MCP, DB, provider, Windows Git Bash
 apsolut-cortex uninstall        # remove hooks and MCP config (DB kept)
@@ -498,8 +517,9 @@ ship but are still being hardened. In brief:
   captures everything.
 - **Search always answers.** There is no confidence cutoff yet, so `memory_search`
   returns its closest matches even when nothing relevant is stored.
-- **Automatic replacement — new.** Tested with a scripted model, not yet measured
-  with a real one. It never retires `proven` or `canonical` memories.
+- **Automatic replacement — new.** Measured with Claude Haiku on 22 made-up cases:
+  it finds nearly all replaced and repeated facts, but sometimes retires one it
+  should keep, such as an open to-do. `reinstate` brings those back. It never retires `proven` or `canonical` memories.
 - **Eval signal — small.** 35 hand-written queries and 24 dedup pairs. Hybrid search
   finds the answer in the top 5 for 93% of answerable queries, plain word matching
   for 73%. Enough to catch breakage, not to tune parameters.
