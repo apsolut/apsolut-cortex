@@ -17,12 +17,12 @@ Searching and storing run locally and need no API key. The key is only for turni
 
 ```bash
 cd your-project
-apsolut-cortex init
+apsolut-cortex init --codex --agy   # leave out the ones you do not use
 ```
 
-This registers the project and writes `.mcp.json`, which holds the exact command for your machine: the path to `server.js`, and `APSOLUT_PROJECT_PATH` pointing at the project. Reuse those two values below.
+This registers the project and writes `.mcp.json`, which holds the exact command for your machine. `--codex` and `--agy` add the same server to `.codex/config.toml` and `.agents/mcp_config.json`, and both add a short section to `AGENTS.md`. Other content in those files is kept, and `apsolut-cortex uninstall` removes only what cortex added.
 
-These files contain paths from your machine, so keep them out of git.
+The config files contain paths from your machine, so keep them out of git. `AGENTS.md` does not, and can be shared.
 
 ## 2. Connect the tool
 
@@ -40,7 +40,7 @@ Grok also runs the hooks `init` writes to `.claude/settings.local.json`, once th
 
 ### Codex
 
-Create `.codex/config.toml` in the project:
+`init --codex` writes this to `.codex/config.toml`:
 
 ```toml
 [mcp_servers.apsolut-cortex]
@@ -49,18 +49,11 @@ args = ["<path to server.js from .mcp.json>"]
 env = { APSOLUT_PROJECT_PATH = "<your project path>" }
 ```
 
-On Windows, write the paths with forward slashes. Codex loads this file only for projects you have trusted; until then `codex mcp list` leaves it out without a warning. For scripts, `codex exec --trust` does it.
+Codex loads this file only for projects you have trusted; until then `codex mcp list` leaves it out without a warning. For scripts, `codex exec --trust` does it.
 
 ### Antigravity
 
-Antigravity uses the same format as `.mcp.json`, so copy it:
-
-```bash
-mkdir -p .agents
-cp .mcp.json .agents/mcp_config.json
-```
-
-If the file already exists, add the `apsolut-cortex` entry to it instead. Trust the workspace, then check with `/mcp` inside `agy`; `agy mcp list` does not show workspace servers.
+`init --agy` writes `.agents/mcp_config.json`, in the same format as `.mcp.json`. Trust the workspace, then check with `/mcp` inside `agy`; `agy mcp list` does not show workspace servers.
 
 ### Any other MCP client
 
@@ -68,7 +61,7 @@ Run `node <path to server.js>` over stdio with `APSOLUT_PROJECT_PATH` set.
 
 ## Make the assistant use it
 
-Without hooks, nothing is loaded for the assistant: it has to search. In our tests Codex, Antigravity and Grok did so for a task that depended on a stored decision, even without instructions. Do not count on it, and saving needs a reminder more than searching does. Add this to the project's `AGENTS.md`, or whichever instruction file your tool reads:
+Without hooks, nothing is loaded for the assistant: it has to search. In our tests Codex, Antigravity and Grok did so for a task that depended on a stored decision, even without instructions. Do not count on it, and saving needs a reminder more than searching does. `init --codex` and `init --agy` add this to `AGENTS.md`. If your tool reads another instruction file, copy it there:
 
 ```markdown
 This project has persistent memory through the apsolut-cortex MCP tools.

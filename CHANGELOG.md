@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.17.0] – 2026-12-24
+
+### Added
+- `apsolut-cortex init --codex --agy` connects Codex and Antigravity to the project's memory: it writes their MCP config and adds instructions to `AGENTS.md`. Existing content is kept, and `uninstall` removes only what cortex added.
+
+### Fixed
+- `init` replaced a `.mcp.json` it could not parse, losing the other servers in it. It now leaves the file alone and says what to add.
+- `init` ignored options it did not know. It now stops with an error.
+
 ## [0.16.2] – 2026-12-24
 
 ### Fixed
