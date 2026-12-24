@@ -232,8 +232,8 @@ Return ONLY this JSON, no other text: {"facts":[{"newer":number,"older":number,"
 /**
  * How new facts relate to older ones. Null when the model could not be asked.
  *
- * Two requests on purpose: asked both questions at once, the model wrongly
- * retired several times as many facts (evals/replacements.ts).
+ * Two requests on purpose: asked both questions at once, the model linked
+ * fewer replaced facts correctly: 119 of 130, against 129 (evals/replacements.ts).
  */
 export async function compareFacts(older: string[], newer: string[]): Promise<Comparison | null> {
   if (isBreakerOpen()) return null;
