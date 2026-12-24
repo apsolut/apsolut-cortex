@@ -1,7 +1,7 @@
 {
   "name": "apsolut-cortex",
   "version": "0.18.0",
-  "description": "Persistent memory for Claude Code — captures corrections, decisions, and patterns across sessions automatically",
+  "description": "Persistent memory for coding agents — captures corrections, decisions, and patterns across sessions automatically",
   "author": {
     "name": "apsolut"
   },
