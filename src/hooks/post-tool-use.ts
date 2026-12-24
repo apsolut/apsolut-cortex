@@ -152,16 +152,16 @@ async function main() {
     // compression if it's already past the safety threshold). transcript_path
     // is only present when the user has installed the M6 hook set.
     if (transcriptPath) {
-      const [{ countTranscriptTokens }, { readCursor }, config] = await Promise.all([
+      const [{ countTranscriptTokens }, { getCompressedTo }, config] = await Promise.all([
         import("../tokens.js"),
-        import("../buffer.js"),
+        import("../db.js"),
         import("../config.js"),
       ]);
 
       // Count only the tokens accumulated since the last compression
       // (cursor). Counting the whole transcript would keep the trigger
       // permanently armed once crossed — one compression per tool use.
-      const tokens = countTranscriptTokens(transcriptPath, readCursor(sessionId));
+      const tokens = countTranscriptTokens(transcriptPath, await getCompressedTo(db, sessionId));
       const blockThreshold =
         config.CORTEX_OBSERVE_THRESHOLD * config.CORTEX_OBSERVE_BLOCK_MULT;
 

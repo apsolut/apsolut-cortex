@@ -4,51 +4,79 @@
  *
  * Similarity finds candidates but cannot decide: "uses Redis for sessions" and
  * "uses Redis for queues" are close and both true. When there is no provider,
- * or the answer is unusable, nothing is retired — a stale memory that lingers
- * is recoverable, and so is a wrong call here (`apsolut-cortex reinstate`).
+ * or the answer is unusable, nothing is retired and the new memories stay
+ * pending, so the next session asks again. A wrong call here is recoverable
+ * (`apsolut-cortex reinstate`).
  */
 
 import type { Client } from "@libsql/client";
-import { findRelated, supersedeMemory, MAX_RELATED, type RelatedMemory } from "./db.js";
-import { judgeReplacements, type ReplacementCandidate } from "./compress.js";
+import { findRelated, supersedeMemory, type RelatedMemory } from "./db.js";
+import { judgeReplacements, type Replacement } from "./compress.js";
 
-export interface StoredMemory {
+/** New memories compared in one request; the rest wait for the next session. */
+const NEWER_LIMIT = 20;
+/**
+ * Older memories offered per new one. Restatements of one topic rank close
+ * together, so a short list fills up before it reaches the fact that changed.
+ */
+const OLDER_LIMIT = 15;
+
+type Judge = (older: string[], newer: string[]) => Promise<Replacement[] | null>;
+
+interface PendingMemory {
   id: string;
   content: string;
-  embedding: Float32Array | null;
+  embedding: ArrayBuffer | null;
+  session_id: string | null;
+  created_at: number;
 }
-
-type Judge = (candidates: ReplacementCandidate[]) => Promise<number[]>;
 
 export async function retireReplaced(
   db: Client,
   projectId: string,
-  stored: StoredMemory[],
   judge: Judge = judgeReplacements
 ): Promise<number> {
-  const batch = new Set(stored.map((m) => m.id));
-  const pairs: Array<{ newId: string; newContent: string; old: RelatedMemory }> = [];
+  const result = await db.execute({
+    sql: `SELECT id, content, embedding, session_id, created_at FROM memories
+          WHERE project_id = ? AND replacement_pending = 1 AND valid_to IS NULL
+          ORDER BY created_at LIMIT ?`,
+    args: [projectId, NEWER_LIMIT],
+  });
+  const newer = result.rows as unknown as PendingMemory[];
+  if (newer.length === 0) return 0;
 
-  for (const m of stored) {
-    if (!m.embedding) continue;
-    // proven/canonical were vouched for by the user; a model does not overrule that.
-    // Filter before cutting, or a batch on one topic crowds out what it replaces.
-    const older = (await findRelated(db, projectId, m.embedding)).filter(
-      (old) => !batch.has(old.id) && old.trust !== "proven" && old.trust !== "canonical"
-    );
-    for (const old of older.slice(0, MAX_RELATED)) {
-      pairs.push({ newId: m.id, newContent: m.content, old });
+  const pendingSession = new Map(newer.map((m) => [m.id, m.session_id]));
+  // proven/canonical were vouched for by the user; a model does not overrule that.
+  const canReplace = (n: PendingMemory, old: RelatedMemory) =>
+    old.id !== n.id &&
+    old.created_at <= n.created_at &&
+    old.trust !== "proven" &&
+    old.trust !== "canonical" &&
+    !(pendingSession.has(old.id) && pendingSession.get(old.id) === n.session_id);
+
+  const offered = new Map<string, RelatedMemory>();
+  for (const n of newer) {
+    if (!n.embedding) continue;
+    const related = await findRelated(db, projectId, new Float32Array(n.embedding));
+    for (const old of related.filter((o) => canReplace(n, o)).slice(0, OLDER_LIMIT)) {
+      offered.set(old.id, old);
     }
   }
-  if (pairs.length === 0) return 0;
 
-  const replaced = await judge(
-    pairs.map((p) => ({ older: p.old.content, newer: p.newContent }))
-  );
+  const older = [...offered.values()];
   let retired = 0;
-  for (const i of new Set(replaced)) {
-    const pair = pairs[i];
-    if (pair && (await supersedeMemory(db, pair.old.id, pair.newId, projectId))) retired++;
+  if (older.length > 0) {
+    const replaced = await judge(older.map((o) => o.content), newer.map((n) => n.content));
+    if (!replaced) return 0;
+    for (const { older: o, newer: n } of replaced) {
+      if (!older[o] || !newer[n] || !canReplace(newer[n], older[o])) continue;
+      if (await supersedeMemory(db, older[o].id, newer[n].id, projectId)) retired++;
+    }
   }
+
+  await db.execute({
+    sql: `UPDATE memories SET replacement_pending = 0 WHERE id IN (${newer.map(() => "?").join(",")})`,
+    args: newer.map((n) => n.id),
+  });
   return retired;
 }

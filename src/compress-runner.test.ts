@@ -11,10 +11,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSyn
 import { join } from "path";
 import { tmpdir, homedir } from "os";
 import { runMigrations } from "./migrations/runner.js";
-import { upsertProject } from "./db.js";
+import { getCompressedTo, upsertProject } from "./db.js";
 import { compressSlice } from "./compress-runner.js";
 import { compressSession } from "./compress.js";
-import { readCursor, clearAllForSession } from "./buffer.js";
+import { clearAllForSession } from "./buffer.js";
 
 const BREAKER_PATH = join(homedir(), ".apsolut-cortex", "compression-state.json");
 
@@ -23,7 +23,8 @@ function newSessionId(label: string): string {
 }
 
 async function freshDb(): Promise<Client> {
-  const db = createClient({ url: ":memory:" });
+  // A file: a transaction on ":memory:" leaves later statements on an empty database.
+  const db = createClient({ url: `file:${join(tmpDir, `${newSessionId("db")}.db`)}` });
   await runMigrations(db);
   return db;
 }
@@ -91,7 +92,7 @@ describe("compressSlice provider failure", () => {
     expect(result.memories_stored).toBe(0);
     expect(result.raw_persisted).toBe(5);
     expect(result.new_cursor).toBe(0);
-    expect(readCursor(sid)).toBe(0);
+    expect(await getCompressedTo(db, sid)).toBe(0);
 
     const raw = await db.execute({
       sql: "SELECT COUNT(*) as n FROM raw_messages WHERE session_id = ?",
@@ -156,4 +157,39 @@ describe("session recap", () => {
       db.close();
     }
   });
+});
+
+test("a crash while saving leaves nothing behind for the retry to repeat", async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch: () => Response.json({ response: JSON.stringify({
+      memories: [{ tier: "semantic", category: "fact", content: "exports are CSV" }], summary: "built the export",
+    }) }),
+  });
+  const host = process.env.OLLAMA_HOST;
+  process.env.OLLAMA_HOST = `http://127.0.0.1:${server.port}`;
+  try { unlinkSync(BREAKER_PATH); } catch {}
+  const db = await freshDb();
+  try {
+    const sid = newSessionId("crash");
+    testSessions.push(sid);
+    const transcriptPath = join(tmpDir, `${sid}.jsonl`);
+    writeFileSync(transcriptPath, JSON.stringify({ type: "user", message: { role: "user", content: "export as CSV" } }) + "\n");
+    await upsertProject(db, { id: "p-crash", name: "t" });
+    const run = () => compressSlice({ db, sessionId: sid, projectId: "p-crash", projectName: "t", transcriptPath, source: "session-end", embedText: async () => new Float32Array(384).fill(0.05) });
+    const rows = async () => (await db.execute("SELECT content, weight FROM memories")).rows.map((r) => [r.content, r.weight]);
+
+    await db.execute("CREATE TRIGGER crash BEFORE UPDATE OF compressed_to ON sessions BEGIN SELECT RAISE(ABORT, 'killed'); END");
+    await expect(run()).rejects.toThrow();
+    expect(await rows()).toEqual([]);
+
+    await db.execute("DROP TRIGGER crash");
+    await run();
+    await run();
+    expect(await rows()).toEqual([["exports are CSV", 1]]);
+  } finally {
+    process.env.OLLAMA_HOST = host;
+    server.stop(true);
+    db.close();
+  }
 });

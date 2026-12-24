@@ -22,7 +22,7 @@ Results are also broken down by `kind`. Some kinds need more than a hit:
 - `replaced` is the same `update` queries again, after the replacement has been recorded. Generated, not listed in `golden.jsonl`.
 - `no-answer` passes only if nothing is returned.
 
-Hybrid fails every `update` query, which is what an unrecorded replacement costs, and every `no-answer` query, because there is no confidence cutoff yet. Those are known gaps, not broken tests. Whether a model correctly spots a replacement is not measured here; that needs a provider.
+Hybrid fails every `update` query, which is what an unrecorded replacement costs, and every `no-answer` query, because there is no confidence cutoff yet. Those are known gaps, not broken tests. Whether a model correctly spots a replacement is measured by `bun evals/replacements.ts [runs]`, over `replacements.jsonl`. It calls the configured provider, so run it by hand.
 
 `pairs.jsonl` scores insert-time dedup on real embeddings: facts lost to a wrong merge, and restatements kept as separate rows. It compares similarity alone with the current rule.
 

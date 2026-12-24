@@ -232,6 +232,30 @@ export async function upsertSession(
   });
 }
 
+/** Transcript line compression has reached for this session. */
+export async function getCompressedTo(db: DbConn, sessionId: string): Promise<number> {
+  const result = await db.execute({
+    sql: "SELECT compressed_to FROM sessions WHERE id = ?",
+    args: [sessionId],
+  });
+  return (result.rows[0]?.compressed_to as number | undefined) ?? 0;
+}
+
+export async function setCompressedTo(db: DbConn, sessionId: string, line: number): Promise<void> {
+  await db.execute({
+    sql: "UPDATE sessions SET compressed_to = ? WHERE id = ?",
+    args: [line, sessionId],
+  });
+}
+
+export async function countSessionMemories(db: DbConn, sessionId: string): Promise<number> {
+  const result = await db.execute({
+    sql: "SELECT COUNT(*) AS n FROM memories WHERE session_id = ?",
+    args: [sessionId],
+  });
+  return result.rows[0].n as number;
+}
+
 export async function getRecentSummaries(
   db: DbConn,
   projectId: string,
@@ -413,6 +437,8 @@ export async function insertMemory(
     source_session_id?: string | null;
     source_start_msg_idx?: number | null;
     source_end_msg_idx?: number | null;
+    /** Compare with older memories later; see retireReplaced. */
+    replacement_pending?: boolean;
   }
 ): Promise<string> {
   const id = crypto.randomUUID();
@@ -438,14 +464,15 @@ export async function insertMemory(
       sql: `INSERT INTO memories
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
-               source_session_id, source_start_msg_idx, source_end_msg_idx)
+               source_session_id, source_start_msg_idx, source_end_msg_idx,
+               replacement_pending)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, m.project_id, tier, category, trust,
         content, context, m.source,
         vecToSql(m.embedding), m.weight, Date.now(), m.session_id ?? null,
-        srcSession, srcStart, srcEnd,
+        srcSession, srcStart, srcEnd, m.replacement_pending ? 1 : 0,
       ],
     });
   } else {
@@ -453,14 +480,15 @@ export async function insertMemory(
       sql: `INSERT INTO memories
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
-               source_session_id, source_start_msg_idx, source_end_msg_idx)
+               source_session_id, source_start_msg_idx, source_end_msg_idx,
+               replacement_pending)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, m.project_id, tier, category, trust,
         content, context, m.source,
         m.weight, Date.now(), m.session_id ?? null,
-        srcSession, srcStart, srcEnd,
+        srcSession, srcStart, srcEnd, m.replacement_pending ? 1 : 0,
       ],
     });
   }
@@ -930,10 +958,12 @@ export interface RelatedMemory {
   id: string;
   content: string;
   trust: TrustLevel;
+  created_at: number;
 }
 
-/** Rows scanned for related memories; callers filter before cutting to MAX_RELATED. */
+/** Rows scanned for related memories; callers filter before cutting. */
 const RELATED_SCAN = 50;
+/** Related memories listed after a memory_store. */
 export const MAX_RELATED = 4;
 
 /** Current memories close enough in topic that a new one might replace them, nearest first. */
@@ -945,7 +975,7 @@ export async function findRelated(
   const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
   return near
     .filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD)
-    .map(({ id, content, trust }) => ({ id, content, trust }));
+    .map(({ id, content, trust, created_at }) => ({ id, content, trust, created_at }));
 }
 
 /**

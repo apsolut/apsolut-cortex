@@ -4,8 +4,6 @@
  * Layout (under ~/.apsolut-cortex/buffer/):
  *   <session_id>.jsonl   — appended observations awaiting compression
  *   <session_id>.lock    — single-flight marker; absence means free to run
- *   <session_id>.cursor  — last raw-message index already compressed
- *                          (used by compress-worker to advance the window)
  *
  * Lock TTL: 5 minutes. A stale lock past TTL is considered abandoned and
  * gets cleared on next acquire. Hooks crash, processes die — single-user
@@ -57,10 +55,6 @@ function lockPath(sessionId: string): string {
   return join(BUFFER_DIR, `${sessionId}.lock`);
 }
 
-function cursorPath(sessionId: string): string {
-  return join(BUFFER_DIR, `${sessionId}.cursor`);
-}
-
 // ── Observations ──────────────────────────────────────────────────────────────
 
 export function appendObservation(sessionId: string, obs: BufferedObservation): void {
@@ -87,29 +81,6 @@ export function drainAndDelete(sessionId: string): BufferedObservation[] {
     try { unlinkSync(path); } catch { /* best-effort */ }
   }
   return obs;
-}
-
-// ── Cursor (last compressed msg_idx, used by worker to advance window) ───────
-
-export function readCursor(sessionId: string): number {
-  const path = cursorPath(sessionId);
-  if (!existsSync(path)) return 0;
-  try {
-    const n = parseInt(readFileSync(path, "utf-8").trim(), 10);
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  } catch { return 0; }
-}
-
-export function writeCursor(sessionId: string, msgIdx: number): void {
-  ensureDir();
-  writeFileSync(cursorPath(sessionId), String(msgIdx));
-}
-
-export function clearCursor(sessionId: string): void {
-  const path = cursorPath(sessionId);
-  if (existsSync(path)) {
-    try { unlinkSync(path); } catch { /* best-effort */ }
-  }
 }
 
 // ── Stop-hook scan cursor ────────────────────────────────────────────────────
@@ -254,7 +225,6 @@ export function forceClearLock(sessionId: string): void {
  * and the TTL already reclaims genuinely abandoned ones.
  */
 export function clearAllForSession(sessionId: string): void {
-  clearCursor(sessionId);
   // Per-session side files: Stop's scan cursor and UserPromptSubmit's
   // already-injected id set. Left behind, these accumulate one pair per
   // session forever in ~/.apsolut-cortex/buffer/.

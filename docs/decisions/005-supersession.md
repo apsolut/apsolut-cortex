@@ -24,9 +24,9 @@ Two routes set them:
 2. **The compression model, after new memories are stored.** Similarity picks
    candidates, the model picks which are no longer true.
 
-The second route is a guess, so it is boxed in: it can only name pairs it was
+The second route is a guess, so it is boxed in: it can only name facts it was
 offered, it cannot retire `proven` or `canonical` memories, any failure retires
-nothing, and `apsolut-cortex reinstate` lists what was retired and undoes it.
+nothing and is retried at the next session end, and `apsolut-cortex reinstate` lists what was retired and undoes it.
 
 Wrong is not the same as outdated: a memory that was never true is still deleted,
 and `memory_contradict(id, correction)` stores the right one in its place.
@@ -47,5 +47,5 @@ ages out does not.
   documented as 1.5 s, too short for a model call. Existing projects must re-run
   `init`. Timeouts on plugin-provided hooks do not raise that budget, so plugin
   installs need `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=60000`.
-- How well a given model judges replacements is not measured. The eval checks
-  what happens once a replacement is recorded, not the judgment itself.
+- How well a given model judges replacements is measured by hand with
+  `evals/replacements.ts`, because it needs a provider.

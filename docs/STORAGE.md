@@ -16,7 +16,7 @@ apsolut-cortex stores everything under `~/.apsolut-cortex/`. Single-machine, sin
 ├── models/            # downloaded embedding model files (Xenova/all-MiniLM-L6-v2, ~90 MB)
 ├── logs/              # retrievals.jsonl + corrections.jsonl + shadow.jsonl
 ├── backup/            # manual + pre-encrypt + pre-restore snapshots
-├── buffer/            # per-session compression lock + cursor (M6)
+├── buffer/            # per-session compression lock (M6)
 └── obsidian/          # generated vault — see below
     ├── index.md           # TOC, grouped by project → category
     ├── _health.md         # curation hints (promote/demote candidates, flagged)
@@ -36,9 +36,9 @@ Tables:
 | `_migrations` | M0 runner | Schema version tracking |
 | `_migrations_lock` | M0 runner | Sentinel-row advisory lock during `runMigrations` |
 | `projects` | 001 | Project registry (id, name, path) |
-| `sessions` | 001 | One row per Claude Code session |
+| `sessions` | 001, extended by 008 | One row per Claude Code session. 008 added `compressed_to`, the transcript line compression has reached. |
 | `observations` | 001 | Raw signals captured by hooks (tool failures, file reads, corrections) before compression |
-| `memories` | 001, extended by 002, 006, 007 | Compressed memories. M4 added `source_session_id` / `source_start_msg_idx` / `source_end_msg_idx` for `memory_recall`. 007 added `valid_to` (NULL = current) and `superseded_by`. |
+| `memories` | 001, extended by 002, 006, 007, 008 | Compressed memories. M4 added `source_session_id` / `source_start_msg_idx` / `source_end_msg_idx` for `memory_recall`. 007 added `valid_to` (NULL = current) and `superseded_by`. 008 added `replacement_pending`, set until a new memory has been compared with older ones. |
 | `memories_fts` | 001 | FTS5 virtual table over `memories` (porter ascii) |
 | `file_hashes` | 001 | Per-project config-file hashes for change detection between sessions |
 | `raw_messages` | 003 | Append-only transcript slices, indexed by `(session_id, msg_idx)`. Populated by M6 hooks; `memory_recall` reads from here. |

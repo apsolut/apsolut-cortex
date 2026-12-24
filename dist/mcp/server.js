@@ -389,6 +389,21 @@ var migration7 = {
 };
 var _007_supersession_default = migration7;
 
+// src/migrations/008-session-progress.ts
+var migration8 = {
+  name: "008-session-progress",
+  async up(client) {
+    const has = async (table, column) => (await client.execute(`PRAGMA table_info(${table})`)).rows.some((r) => r.name === column);
+    if (!await has("sessions", "compressed_to")) {
+      await client.execute("ALTER TABLE sessions ADD COLUMN compressed_to INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!await has("memories", "replacement_pending")) {
+      await client.execute("ALTER TABLE memories ADD COLUMN replacement_pending INTEGER NOT NULL DEFAULT 0");
+    }
+  }
+};
+var _008_session_progress_default = migration8;
+
 // src/migrations/runner.ts
 var MIGRATIONS = [
   _001_initial_schema_default,
@@ -397,7 +412,8 @@ var MIGRATIONS = [
   _004_memory_tags_default,
   _005_observation_prompt_id_default,
   _006_decay_clock_default,
-  _007_supersession_default
+  _007_supersession_default,
+  _008_session_progress_default
 ];
 var LOCK_TIMEOUT_MS = 30000;
 var LOCK_WAIT_MS = 5000;
@@ -683,9 +699,10 @@ async function insertMemory(db, m) {
       sql: `INSERT INTO memories
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
-               source_session_id, source_start_msg_idx, source_end_msg_idx)
+               source_session_id, source_start_msg_idx, source_end_msg_idx,
+               replacement_pending)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, vector(?), ?, 0, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -701,7 +718,8 @@ async function insertMemory(db, m) {
         m.session_id ?? null,
         srcSession,
         srcStart,
-        srcEnd
+        srcEnd,
+        m.replacement_pending ? 1 : 0
       ]
     });
   } else {
@@ -709,9 +727,10 @@ async function insertMemory(db, m) {
       sql: `INSERT INTO memories
               (id, project_id, tier, category, trust, content, context,
                source, embedding, weight, used_count, created_at, session_id,
-               source_session_id, source_start_msg_idx, source_end_msg_idx)
+               source_session_id, source_start_msg_idx, source_end_msg_idx,
+               replacement_pending)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?)`,
+              (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         m.project_id,
@@ -726,7 +745,8 @@ async function insertMemory(db, m) {
         m.session_id ?? null,
         srcSession,
         srcStart,
-        srcEnd
+        srcEnd,
+        m.replacement_pending ? 1 : 0
       ]
     });
   }
@@ -888,7 +908,7 @@ var RELATED_SCAN = 50;
 var MAX_RELATED = 4;
 async function findRelated(db, projectId, embedding) {
   const near = await searchVector(db, projectId, embedding, RELATED_SCAN);
-  return near.filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD).map(({ id, content, trust }) => ({ id, content, trust }));
+  return near.filter((m) => m.similarity >= CORTEX_RELATED_THRESHOLD).map(({ id, content, trust, created_at }) => ({ id, content, trust, created_at }));
 }
 
 // src/embed.ts

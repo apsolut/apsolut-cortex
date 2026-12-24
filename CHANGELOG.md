@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.16.2] – 2026-12-24
+
+### Fixed
+- The replacement check in 0.16.1 also retired facts that were only said again in other words. The model must now say what changed. If a memory went missing, `apsolut-cortex reinstate` lists what was retired and brings it back.
+
+### Known limits
+- When Claude repeats remembered facts in its answer, some are still stored again in other words.
+- The replacement check can still retire an open question or task along with the rule it mentions. `apsolut-cortex reinstate` brings it back.
+
+## [0.16.1] – 2026-12-24
+
+### Fixed
+- **Claude Code's internal log lines were read as conversation.** Its session file also holds copies of whole API requests, including your global instructions and the memories cortex had injected. They were stored in `raw_messages`, sent to the compression provider, and turned back into new memories. Only what you, Claude and the tools said is read now. What `memory_*` tools returned is left out too. Copies stored by earlier versions stay until `APSOLUT_CORTEX_RAW_RETENTION_DAYS` removes them.
+- **A resumed session was compressed again from the start.** Its position was kept in a file deleted at session end. It is now in the `sessions` table (migration 008).
+- A crash while saving could leave memories behind for the retry to store again. Memories, recap and position are now saved together.
+- Each session was extracted twice at its end, once from captured events and once from the conversation, which stored the same facts in different words.
+- **An outdated memory could stay active after its rule changed.** Each new memory was compared with only the four closest older ones. It is now compared with up to fifteen, and a check that could not run is repeated at the next session end.
+- A session that did no work on the project replaced the recap with one about nothing.
+
+### Added
+- `evals/replacements.ts`: how well the model spots replaced facts. Run by hand, since it calls the provider.
+
 ## [0.16.0] – 2026-12-22
 
 > **Re-run `apsolut-cortex init` in each project** to register the new SessionEnd timeout.

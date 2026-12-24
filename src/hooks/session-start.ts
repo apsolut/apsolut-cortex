@@ -136,7 +136,7 @@ async function main() {
 
     // Last session summary. A session that was killed has no ended_at.
     const lastSessionResult = await db.execute({
-      sql: "SELECT summary, COALESCE(ended_at, started_at) AS ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL ORDER BY 2 DESC LIMIT 1",
+      sql: "SELECT summary, COALESCE(ended_at, started_at) AS ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL AND summary != '' ORDER BY 2 DESC LIMIT 1",
       args: [project.id],
     });
     const lastSession = lastSessionResult.rows[0] as unknown as { summary: string; ended_at: number } | undefined;

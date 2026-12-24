@@ -9,9 +9,6 @@ import {
   appendObservation,
   readBuffer,
   drainAndDelete,
-  readCursor,
-  writeCursor,
-  clearCursor,
   tryAcquireLock,
   acquireLockWaiting,
   lockHeld,
@@ -81,21 +78,6 @@ describe("appendObservation / readBuffer / drainAndDelete", () => {
   });
 });
 
-describe("cursor", () => {
-  test("defaults to 0 when no cursor file", () => {
-    expect(readCursor("never-cursored")).toBe(0);
-  });
-
-  test("round-trips a value", () => {
-    const sid = newSessionId("cur");
-    testSessions.push(sid);
-    writeCursor(sid, 42);
-    expect(readCursor(sid)).toBe(42);
-    clearCursor(sid);
-    expect(readCursor(sid)).toBe(0);
-  });
-});
-
 describe("single-flight lock", () => {
   test("first acquire returns a token, second returns null until released", () => {
     const sid = newSessionId("lock");
@@ -145,15 +127,13 @@ describe("single-flight lock", () => {
     releaseLock(sid, after);
   });
 
-  test("clearAllForSession clears the cursor but leaves a live lock alone", () => {
+  test("clearAllForSession leaves a live lock alone", () => {
     const sid = newSessionId("lock");
     testSessions.push(sid);
 
     const owner = tryAcquireLock(sid);
-    writeCursor(sid, 7);
     clearAllForSession(sid);
 
-    expect(readCursor(sid)).toBe(0);
     // A detached worker may still be mid-compression; its lock is load-bearing.
     expect(lockHeld(sid)).toBe(true);
     releaseLock(sid, owner);
