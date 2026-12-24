@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.17.2] – 2026-12-24
+
+### Fixed
+- Open to-dos and unanswered questions are no longer retired when a newer memory only touches them, such as "X is written, connecting it comes next" after "X is written and tested". Before a memory is retired, the model is now asked whether it is a task and which parts are still open. This is one more small model call, only when something would be retired.
+- News that part of a task is done was sometimes dropped as a repeat of that task. It is now kept, also when the model contradicts itself about a repeat.
+
+### Known limits
+- A to-do that names something renamed later stays as it was written.
+- The replacement check can still retire an older fact that holds a detail the newer one leaves out. `apsolut-cortex reinstate` brings it back.
+
 ## [0.17.1] – 2026-12-24
 
 ### Changed

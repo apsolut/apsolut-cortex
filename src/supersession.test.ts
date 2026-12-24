@@ -9,7 +9,7 @@ import {
 } from "./db.js";
 import { retireReplaced } from "./reconcile.js";
 import { applyDeletion } from "./curation.js";
-import { parseRepeated, parseReplaced, type Comparison } from "./compress.js";
+import { compareFacts, parseOpenTasks, parseRepeated, parseReplaced, type Comparison } from "./compress.js";
 import { buildHookEntries } from "./hook-settings.js";
 
 const VEC = new Float32Array(384).fill(1 / Math.sqrt(384));
@@ -249,7 +249,53 @@ describe("reading the model's answer", () => {
     ];
     expect(parseRepeated(JSON.stringify({ facts }), 3, 2)).toEqual([{ older: 1, newer: 0 }]);
     expect(parseRepeated('{"facts":{}}', 3, 2)).toEqual([]);
+    const contradicted = [{ newer: 1, older: 2, only_in_newer: [], verdict: "same" }, { newer: 1, older: 1, only_in_newer: ["done"], verdict: "new" }];
+    expect(parseRepeated(JSON.stringify({ facts: contradicted }), 3, 2)).toEqual([]);
     expect(parseRepeated("not JSON", 3, 2)).toEqual([]);
+  });
+});
+
+describe("tasks that are still open", () => {
+  test("only a task with a part left to do counts", () => {
+    const facts = [
+      { older: 1, kind: "task", still_open: ["connect it"] },
+      { older: 2, kind: "task", still_open: [] },
+      { older: 3, kind: "fact", still_open: ["a plan"] },
+      { older: 9, kind: "task", still_open: ["x"] }, { older: 2, kind: "task" }, null,
+    ];
+    expect([...parseOpenTasks(JSON.stringify({ facts }), 3)]).toEqual([0]);
+    expect(() => parseOpenTasks("not JSON", 3)).toThrow();
+  });
+
+  const older = ["Uploads go to S3", "retryUpload() still has to be connected", "The limit is 5 MB"];
+  const replaced = { replaced: [{ older: 2, newer: 1 }, { older: 3, newer: 1 }] };
+  const answering = async (openTasks: string) => {
+    const saved = { fetch: globalThis.fetch, key: process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY };
+    const asked: string[] = [];
+    process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY = "test";
+    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+      const body = String(init.body);
+      asked.push(body);
+      const text = body.includes("still_open") ? openTasks : body.includes("only_in_newer") ? '{"facts":[]}' : JSON.stringify(replaced);
+      return Response.json({ id: "m", type: "message", role: "assistant", model: "m", stop_reason: "end_turn", content: [{ type: "text", text }], usage: { input_tokens: 1, output_tokens: 1 } });
+    }) as unknown as typeof fetch;
+    try {
+      return { answer: await compareFacts(older, ["The limit is 20 MB"]), asked };
+    } finally {
+      globalThis.fetch = saved.fetch;
+      if (saved.key === undefined) delete process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY;
+      else process.env.APSOLUT_CORTEX_ANTHROPIC_API_KEY = saved.key;
+    }
+  };
+
+  test("an open task stays while the outdated fact beside it is replaced", async () => {
+    const { answer, asked } = await answering('{"facts":[{"older":1,"kind":"task","still_open":["connect it"]},{"older":2,"kind":"fact","still_open":[]}]}');
+    expect(answer).toEqual({ replaced: [{ older: 2, newer: 0 }], repeated: [] });
+    expect(asked.at(-1)).not.toContain("Uploads go to S3");
+  });
+
+  test("an unreadable answer postpones the whole comparison", async () => {
+    expect((await answering("no idea")).answer).toBeNull();
   });
 });
 
