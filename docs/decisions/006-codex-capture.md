@@ -18,7 +18,9 @@ Its hooks resemble Claude Code's, with three differences that matter:
 `SessionEnd` only writes a note to `~/.apsolut-cortex/pending/` and starts the
 normal session-end work as a detached process. That process removes the note once
 the session is saved. A note older than two minutes means it was cut off or had
-no provider, and the next session start in that project tries again.
+no provider, and the next session start in that project tries again, for up
+to 30 days. Waiting sessions are saved one after another, because several at once
+lock the database, and the first failure stops the row.
 
 Only `item_completed` events of a known type are read: user messages, Codex's
 messages, and commands with the output of failed ones. Codex logs those without

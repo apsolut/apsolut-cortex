@@ -40,7 +40,7 @@ import {
   clearAllForSession,
 } from "../buffer.js";
 import { maybeReflect } from "../reflector.js";
-import { clearPending } from "../pending-sessions.js";
+import { clearPending, saveInBackground, takeStalePending } from "../pending-sessions.js";
 
 function hashFile(path: string): string | null {
   try {
@@ -299,6 +299,10 @@ async function main() {
 
     // Clean up per-session buffer artifacts (the lock is left alone).
     clearAllForSession(sessionId);
+
+    // One at a time, and only while saving works.
+    const { next } = transcriptHandled ? takeStalePending(project.id) : {};
+    if (next) saveInBackground(next);
   } catch (e) {
     console.error(`[apsolut-cortex] session-end error: ${e}`);
     process.exit(0);

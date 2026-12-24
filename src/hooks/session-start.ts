@@ -17,6 +17,7 @@ import { readFileSync, existsSync } from "fs";
 import { createHash } from "crypto";
 import { join } from "path";
 import { TRACKED_FILES, CORTEX_INJECT_MIN_WEIGHT } from "../config.js";
+import { agentFromTranscript } from "../agent-name.js";
 import { frameMemoryList, frameSummary } from "../framing.js";
 
 function hashFile(path: string): string | null {
@@ -65,7 +66,7 @@ async function main() {
     process.stdin.on("data", (c: string) => d += c);
     process.stdin.on("end", () => resolve(d));
   });
-  let data: { session_id?: string; cwd?: string; source?: string } = {};
+  let data: { session_id?: string; cwd?: string; source?: string; transcript_path?: string } = {};
   try { data = JSON.parse(raw); } catch { process.exit(0); }
 
   const cwd = data.cwd ?? process.cwd();
@@ -89,7 +90,8 @@ async function main() {
     await upsertSession(db, { id: sessionId, project_id: project.id });
 
     const { takeStalePending, saveInBackground } = await import("../pending-sessions.js");
-    for (const session of takeStalePending(cwd)) saveInBackground(session);
+    const { next, unsaved } = takeStalePending(project.id);
+    if (next) saveInBackground(next);
 
     // ── Post-compaction re-injection ──────────────────────────────────
     // Lean and machine-shaped: no banner, just the memories Claude most
@@ -145,6 +147,7 @@ async function main() {
     const lastSession = lastSessionResult.rows[0] as unknown as { summary: string; ended_at: number } | undefined;
 
     const out: string[] = [];
+    const inCodex = agentFromTranscript(data.transcript_path) === "codex";
 
     // Header — always shown
     out.push(top());
@@ -167,13 +170,15 @@ async function main() {
       out.push(ln("  \u2022 Stale memories decay over time"));
       out.push(em());
       out.push(sep());
-      out.push(ln("What you can say to Claude:"));
-      out.push(em());
-      out.push(ln('  /apsolut-recall    Search past memories'));
-      out.push(ln('  /apsolut-store     Save something explicitly'));
-      out.push(em());
-      out.push(sep());
-      out.push(ln("MCP tools available to Claude:"));
+      if (!inCodex) {
+        out.push(ln("What you can say to Claude:"));
+        out.push(em());
+        out.push(ln('  /apsolut-recall    Search past memories'));
+        out.push(ln('  /apsolut-store     Save something explicitly'));
+        out.push(em());
+        out.push(sep());
+      }
+      out.push(ln("MCP tools available:"));
       out.push(em());
       out.push(ln("  memory_search     Find relevant memories"));
       out.push(ln("  memory_store      Save a memory explicitly"));
@@ -236,7 +241,7 @@ async function main() {
 
       // Stats footer
       out.push(ln(`${memCount} memories | ${sessionCount} sessions`));
-      out.push(ln(`Say "/apsolut-recall <topic>" to search memory`));
+      out.push(ln(inCodex ? "Use memory_search to look up more" : `Say "/apsolut-recall <topic>" to search memory`));
       out.push(bot());
 
       if (lastSession?.summary) {
@@ -251,6 +256,10 @@ async function main() {
         out.push("");
         out.push(frameMemoryList(shown, "[apsolut-cortex] Key memories for this project:"));
       }
+    }
+
+    if (unsaved > 0) {
+      out.push("", `[apsolut-cortex] ${unsaved} earlier Codex session(s) not saved yet, trying again now. If this stays, no compression key is set: start Codex with \`apsolut-cortex codex\`.`);
     }
 
     process.stdout.write(out.join("\n"));
