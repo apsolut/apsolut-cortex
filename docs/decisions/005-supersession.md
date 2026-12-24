@@ -39,6 +39,12 @@ request: asked both questions at once, the model linked 119 of 130 replaced fact
 correctly in the eval, against 129 with the replacement question alone. A repeat may point at a
 `proven` or `canonical` memory, since that one is kept.
 
+Since 0.17.2 a third request follows when something is about to be retired: is it
+a task, and which parts are still open? A task with an open part is kept. In ten
+runs over the eval, open tasks in three cases were retired 30 of 30 times before
+and 0 of 30 after. Clearer wording in the first request was not enough, and asking
+for the open parts there made the model miss outdated rules or report true ones.
+
 ## Rejected
 
 - **A graph database** (Zep/Graphiti). Two columns give the behaviour we need.
@@ -48,7 +54,8 @@ correctly in the eval, against 129 with the replacement question alone. A repeat
 
 ## Consequences
 
-- Two more model calls per compression that stores memories with close neighbours.
+- Two more model calls per compression that stores memories with close neighbours,
+  and a third when one of those is about to be retired.
 - `SessionEnd` now registers a 60 s timeout. Claude Code's default there is
   documented as 1.5 s, too short for a model call. Existing projects must re-run
   `init`. Timeouts on plugin-provided hooks do not raise that budget, so plugin

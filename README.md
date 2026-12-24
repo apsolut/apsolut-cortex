@@ -554,9 +554,9 @@ ship but are still being hardened. In brief:
   captures everything.
 - **Search always answers.** There is no confidence cutoff yet, so `memory_search`
   returns its closest matches even when nothing relevant is stored.
-- **Automatic replacement — new.** Measured with Claude Haiku on 22 made-up cases:
-  it finds nearly all replaced and repeated facts, but sometimes retires one it
-  should keep, such as an open to-do. `reinstate` brings those back. It never retires `proven` or `canonical` memories.
+- **Automatic replacement — new.** Measured with Claude Haiku on 42 made-up cases:
+  it finds nearly all replaced and repeated facts and keeps open to-dos, but
+  sometimes retires a fact that held an extra detail. `reinstate` brings those back. It never retires `proven` or `canonical` memories.
 - **Eval signal — small.** 35 hand-written queries and 24 dedup pairs. Hybrid search
   finds the answer in the top 5 for 93% of answerable queries, plain word matching
   for 73%. Enough to catch breakage, not to tune parameters.
