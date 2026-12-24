@@ -1248,7 +1248,11 @@ var init_buffer = __esm(() => {
 
 // src/agent-name.ts
 function agentFromTranscript(path) {
-  return path && /[\\/]\.claude[\\/]projects[\\/]/.test(path) ? "claude-code" : null;
+  if (!path)
+    return null;
+  if (/[\\/]\.claude[\\/]projects[\\/]/.test(path))
+    return "claude-code";
+  return /[\\/]sessions[\\/]\d{4}[\\/]\d\d[\\/]\d\d[\\/]rollout-[^\\/]+$/.test(path) ? "codex" : null;
 }
 var init_agent_name = () => {};
 
@@ -1628,6 +1632,34 @@ var init_reconcile = __esm(() => {
   init_compress();
 });
 
+// src/codex-transcript.ts
+function textOf(content) {
+  if (!Array.isArray(content))
+    return "";
+  return content.map((c) => isObject(c) && typeof c.text === "string" ? c.text : "").filter(Boolean).join(`
+`);
+}
+function codexMessage(line) {
+  if (!isObject(line) || line.type !== "event_msg" || !isObject(line.payload))
+    return null;
+  if (line.payload.type !== "item_completed" || !isObject(line.payload.item))
+    return null;
+  const item = line.payload.item;
+  if (item.type === "UserMessage" || item.type === "AgentMessage") {
+    const content = textOf(item.content);
+    return content ? { role: item.type === "UserMessage" ? "user" : "assistant", content } : null;
+  }
+  if (item.type === "CommandExecution" && Array.isArray(item.command)) {
+    const failed = typeof item.exit_code === "number" && item.exit_code !== 0;
+    const output = failed && typeof item.aggregated_output === "string" ? `
+${item.aggregated_output.slice(-FAILURE_MAX)}` : "";
+    const command = String(item.command.at(-1) ?? "").slice(0, COMMAND_MAX);
+    return { role: "tool", content: `[command: ${command}]${failed ? ` failed with exit code ${item.exit_code}` : ""}${output}` };
+  }
+  return null;
+}
+var COMMAND_MAX = 200, FAILURE_MAX = 500, isObject = (v) => typeof v === "object" && v !== null;
+
 // src/transcript.ts
 import { existsSync as existsSync4, readFileSync as readFileSync4 } from "fs";
 function readTranscript(transcriptPath) {
@@ -1652,6 +1684,7 @@ function readTranscript(transcriptPath) {
       idx++;
       continue;
     }
+    msg = codexMessage(msg) ?? msg;
     if (!isConversation(msg)) {
       idx++;
       continue;

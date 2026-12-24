@@ -1,5 +1,5 @@
 /**
- * Claude Code transcript reader + raw_messages persistence.
+ * Transcript reader (Claude Code and Codex) + raw_messages persistence.
  *
  * The hook payload gives us `transcript_path` — a JSON-l file with one
  * message per line. We parse it lazily (only when needed), slice it by
@@ -14,6 +14,7 @@ import type { DbConn } from "./db.js";
 import { insertRawMessage } from "./db.js";
 import { flattenMessageContent, isConversation } from "./tokens.js";
 import { parseRedacted, stripPrivate } from "./privacy.js";
+import { codexMessage } from "./codex-transcript.js";
 
 export interface TranscriptMessage {
   /** Position in the transcript, 0-indexed from the top. Stable per session. */
@@ -44,6 +45,7 @@ export function readTranscript(transcriptPath: string): CapturedTranscript {
     if (!line.trim()) continue;
     let msg: unknown;
     try { msg = parseRedacted(line); } catch { idx++; continue; }
+    msg = codexMessage(msg) ?? msg;
     if (!isConversation(msg)) { idx++; continue; }
     dropOwnMemoryCalls(msg, ownCalls);
     // Claude Code lines carry the role inside a `message` envelope and a

@@ -16,5 +16,7 @@ export function agentLabel(clientName: unknown): string | null {
 
 /** Other tools can run Claude Code's hooks too, so only its own session files count. */
 export function agentFromTranscript(path: string | undefined): string | null {
-  return path && /[\\/]\.claude[\\/]projects[\\/]/.test(path) ? "claude-code" : null;
+  if (!path) return null;
+  if (/[\\/]\.claude[\\/]projects[\\/]/.test(path)) return "claude-code";
+  return /[\\/]sessions[\\/]\d{4}[\\/]\d\d[\\/]\d\d[\\/]rollout-[^\\/]+$/.test(path) ? "codex" : null;
 }

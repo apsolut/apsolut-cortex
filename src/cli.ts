@@ -25,7 +25,9 @@ import { homedir } from "os";
 import { fileURLToPath, pathToFileURL } from "url";
 import {
   ALL_HOOK_EVENTS,
+  buildCodexHookEntries,
   buildHookEntries,
+  canEditJson,
   findRegisteredHooks,
   readJsonFile,
   stripHooks,
@@ -82,6 +84,7 @@ const PROJECT_ROOT = process.cwd();
 const CLAUDE_SETTINGS = join(homedir(), ".claude", "settings.json");
 const MCP_JSON = join(PROJECT_ROOT, ".mcp.json");
 const CODEX_CONFIG = join(PROJECT_ROOT, ".codex", "config.toml");
+const CODEX_HOOKS = join(PROJECT_ROOT, ".codex", "hooks.json");
 const AGY_CONFIG = join(PROJECT_ROOT, ".agents", "mcp_config.json");
 const AGENTS_MD = join(PROJECT_ROOT, "AGENTS.md");
 const PROJECT_APSOLUT = join(PROJECT_ROOT, ".apsolut-cortex");
@@ -112,7 +115,8 @@ switch (cmd) {
   case "migrate":            await migrate(); break;
   case "correct":            await correctCmd(process.argv.slice(3)); break;
   case "export":             await exportCmd(); break;
-  case "claude":             await claudeCmd(process.argv.slice(3)); break;
+  case "claude":             await launchCmd("claude", process.argv.slice(3)); break;
+  case "codex":              await launchCmd("codex", process.argv.slice(3)); break;
   case "promote":            await promoteCmd(process.argv[3]); break;
   case "demote":             await demoteCmd(process.argv[3]); break;
   case "reinstate":          await reinstateCmd(process.argv[3]); break;
@@ -131,6 +135,7 @@ switch (cmd) {
   case "hook:post-tool-use":   await runHook("post-tool-use"); break;
   case "hook:stop":            await runHook("stop"); break;
   case "hook:session-end":     await runHook("session-end"); break;
+  case "hook:codex-session-end": await runHook("codex-session-end"); break;
   case "hook:pre-compact":     await runHook("pre-compact"); break;
   case "hook:compress-worker": await runHook("compress-worker"); break;
   case "install-hooks":        await installHooksCmd(process.argv.slice(3)); break;
@@ -147,6 +152,7 @@ switch (cmd) {
   │    init        Set up memory for a project       │
   │    status      Show memory stats                 │
   │    claude      Start Claude Code with your key   │
+  │    codex       Start Codex with your key         │
   │    migrate     Apply pending schema migrations   │
   │    correct     Flag last retrieval as a miss     │
   │    export      Export memories to Obsidian vault │
@@ -261,6 +267,13 @@ async function init(args: string[]) {
   const hookEntries = buildHookEntries(hookCmd);
 
   const written = writeHooks(PROJECT_SETTINGS_LOCAL, hookEntries);
+  if (args.includes("--codex")) {
+    const codexHooks = buildCodexHookEntries(hookCmd);
+    const ok = canEditJson(CODEX_HOOKS) && writeHooks(CODEX_HOOKS, codexHooks) !== null;
+    report(ok, ".codex/hooks.json", JSON.stringify({ hooks: codexHooks }, null, 2));
+    if (ok) console.log("[apsolut-cortex]   Codex skips new hooks until you approve them: type /hooks in Codex once.");
+  }
+
   if (written === null) {
     console.log(`[apsolut-cortex] ✗ Could not write ${PROJECT_SETTINGS_LOCAL}`);
     console.log(`[apsolut-cortex]   Hooks are not installed — fix the permissions and re-run init.`);
@@ -746,10 +759,10 @@ async function correctCmd(args: string[]) {
 
 // ── Launch Claude Code ───────────────────────────────────────────────────────
 
-async function claudeCmd(args: string[]) {
-  const { launchClaude } = await import("./launch.js");
+async function launchCmd(tool: "claude" | "codex", args: string[]) {
+  const { launch } = await import("./launch.js");
   try {
-    process.exitCode = await launchClaude(args, [
+    process.exitCode = await launch(tool, args, [
       join(CORTEX_DIR, ".env.local"),
       join(PACKAGE_ROOT, ".env.local"),
     ]);
@@ -1233,6 +1246,7 @@ function uninstall() {
     [".claude/settings.local.json", PROJECT_SETTINGS_LOCAL],
     [".claude/settings.json", PROJECT_SETTINGS],
     ["~/.claude/settings.json", CLAUDE_SETTINGS],
+    [".codex/hooks.json", CODEX_HOOKS],
   ] as const) {
     const removed = stripHooks(path);
     if (removed > 0) {

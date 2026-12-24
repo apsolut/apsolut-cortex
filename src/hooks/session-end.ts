@@ -40,6 +40,7 @@ import {
   clearAllForSession,
 } from "../buffer.js";
 import { maybeReflect } from "../reflector.js";
+import { clearPending, saveInBackground, takeStalePending } from "../pending-sessions.js";
 
 function hashFile(path: string): string | null {
   try {
@@ -96,6 +97,7 @@ async function main() {
     // can resolve every memory created this session back to raw context.
     let compressionFailed = false;
     let transcriptCovered = false;
+    let transcriptHandled = false;
     let stored = 0;
     if (transcriptPath) {
       // Wait for an in-flight worker instead of racing it. The tail pass only
@@ -118,7 +120,10 @@ async function main() {
             source: "session-end",
           });
           if (result.failed) compressionFailed = true;
-          else transcriptCovered = result.new_cursor > 0;
+          else {
+            transcriptHandled = true;
+            transcriptCovered = result.new_cursor > 0;
+          }
           stored += result.memories_stored;
           if (result.memories_stored > 0 || result.raw_persisted > 0) {
             console.error(
@@ -132,6 +137,8 @@ async function main() {
         }
       }
     }
+
+    if (transcriptHandled) clearPending(sessionId);
 
     // This session's observations were captured from the same conversation, so
     // compressing them as well would store every fact a second time, reworded.
@@ -292,6 +299,10 @@ async function main() {
 
     // Clean up per-session buffer artifacts (the lock is left alone).
     clearAllForSession(sessionId);
+
+    // One at a time, and only while saving works.
+    const { next } = transcriptHandled ? takeStalePending(project.id) : {};
+    if (next) saveInBackground(next);
   } catch (e) {
     console.error(`[apsolut-cortex] session-end error: ${e}`);
     process.exit(0);

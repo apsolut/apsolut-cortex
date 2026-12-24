@@ -26,6 +26,10 @@ export interface HookCommand {
   async?: boolean;
   asyncRewake?: boolean;
   timeout?: number;
+  /** Codex only. */
+  commandWindows?: string;
+  /** Codex only: tokens a hook may add before Codex cuts it to a preview. */
+  additionalContextLimit?: number;
 }
 
 export interface HookEntry {
@@ -72,6 +76,35 @@ export function buildHookEntries(hookCmd: string): Record<string, HookEntry[]> {
     SessionEnd:         cmd("session-end", { timeout: 60 }),
     PreCompact:         cmd("pre-compact", { timeout: 60, asyncRewake: true }),
   };
+}
+
+/**
+ * The hooks for `.codex/hooks.json`. On Windows Codex would find the .ps1 shim
+ * of an npm install, which PowerShell may refuse to run, so it gets the .cmd.
+ */
+export function buildCodexHookEntries(hookCmd: string): Record<string, HookEntry[]> {
+  const cmd = (name: string, extra: Partial<HookCommand>): HookEntry[] => [{
+    matcher: "",
+    hooks: [{
+      type: "command",
+      command: `${hookCmd} hook:${name}`,
+      ...(hookCmd === "apsolut-cortex" ? { commandWindows: `apsolut-cortex.cmd hook:${name}` } : {}),
+      ...extra,
+    }],
+  }];
+  return {
+    SessionStart: cmd("session-start", { timeout: 20, additionalContextLimit: 5000 }),
+    SessionEnd: cmd("codex-session-end", { timeout: 3 }),
+  };
+}
+
+/** False for a file whose content would be lost by rewriting it. */
+export function canEditJson(path: string): boolean {
+  if (!existsSync(path)) return true;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf-8").trim() || "{}");
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+  } catch { return false; }
 }
 
 /**

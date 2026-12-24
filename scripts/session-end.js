@@ -1,7 +1,7 @@
 // src/hooks/session-end.ts
-import { readFileSync as readFileSync4, writeFileSync as writeFileSync4, existsSync as existsSync6 } from "fs";
+import { readFileSync as readFileSync5, writeFileSync as writeFileSync5, existsSync as existsSync7 } from "fs";
 import { createHash } from "crypto";
-import { join as join5 } from "path";
+import { join as join6 } from "path";
 
 // src/db.ts
 import { existsSync, mkdirSync } from "fs";
@@ -1791,7 +1791,11 @@ async function exportVault(db, opts = {}) {
 
 // src/agent-name.ts
 function agentFromTranscript(path) {
-  return path && /[\\/]\.claude[\\/]projects[\\/]/.test(path) ? "claude-code" : null;
+  if (!path)
+    return null;
+  if (/[\\/]\.claude[\\/]projects[\\/]/.test(path))
+    return "claude-code";
+  return /[\\/]sessions[\\/]\d{4}[\\/]\d\d[\\/]\d\d[\\/]rollout-[^\\/]+$/.test(path) ? "codex" : null;
 }
 
 // src/transcript.ts
@@ -1853,6 +1857,36 @@ function flattenMessageContent(msg) {
 `);
 }
 
+// src/codex-transcript.ts
+var COMMAND_MAX = 200;
+var FAILURE_MAX = 500;
+var isObject = (v) => typeof v === "object" && v !== null;
+function textOf(content) {
+  if (!Array.isArray(content))
+    return "";
+  return content.map((c) => isObject(c) && typeof c.text === "string" ? c.text : "").filter(Boolean).join(`
+`);
+}
+function codexMessage(line) {
+  if (!isObject(line) || line.type !== "event_msg" || !isObject(line.payload))
+    return null;
+  if (line.payload.type !== "item_completed" || !isObject(line.payload.item))
+    return null;
+  const item = line.payload.item;
+  if (item.type === "UserMessage" || item.type === "AgentMessage") {
+    const content = textOf(item.content);
+    return content ? { role: item.type === "UserMessage" ? "user" : "assistant", content } : null;
+  }
+  if (item.type === "CommandExecution" && Array.isArray(item.command)) {
+    const failed = typeof item.exit_code === "number" && item.exit_code !== 0;
+    const output = failed && typeof item.aggregated_output === "string" ? `
+${item.aggregated_output.slice(-FAILURE_MAX)}` : "";
+    const command = String(item.command.at(-1) ?? "").slice(0, COMMAND_MAX);
+    return { role: "tool", content: `[command: ${command}]${failed ? ` failed with exit code ${item.exit_code}` : ""}${output}` };
+  }
+  return null;
+}
+
 // src/transcript.ts
 function readTranscript(transcriptPath) {
   if (!existsSync4(transcriptPath))
@@ -1876,6 +1910,7 @@ function readTranscript(transcriptPath) {
       idx++;
       continue;
     }
+    msg = codexMessage(msg) ?? msg;
     if (!isConversation(msg)) {
       idx++;
       continue;
@@ -2188,12 +2223,65 @@ async function maybeReflect(db, sessionId, projectId, projectName) {
   return { source_memories: total, source_tokens: tokens, reflections_stored: stored, triggered: true };
 }
 
+// src/pending-sessions.ts
+import { spawn } from "child_process";
+import { existsSync as existsSync6, mkdirSync as mkdirSync4, readdirSync as readdirSync3, readFileSync as readFileSync4, rmSync, statSync as statSync2, utimesSync, writeFileSync as writeFileSync4 } from "fs";
+import { basename, dirname, extname, join as join5 } from "path";
+var PENDING_DIR = join5(CORTEX_DIR, "pending");
+var RETRY_AFTER_MS = 2 * 60000;
+var GIVE_UP_AFTER_MS = 30 * 24 * 60 * 60000;
+var noteFor = (sessionId, dir) => join5(dir, `${sessionId.replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
+function clearPending(sessionId, dir = PENDING_DIR) {
+  rmSync(noteFor(sessionId, dir), { force: true });
+}
+function takeStalePending(projectId, now = Date.now(), dir = PENDING_DIR) {
+  if (!existsSync6(dir))
+    return { unsaved: 0 };
+  const stale = [];
+  for (const name of readdirSync3(dir)) {
+    const path = join5(dir, name);
+    try {
+      const tried = statSync2(path).mtimeMs;
+      if (now - tried < RETRY_AFTER_MS)
+        continue;
+      const session = JSON.parse(readFileSync4(path, "utf-8"));
+      if (session.project_id !== projectId)
+        continue;
+      if (now - session.ended_at > GIVE_UP_AFTER_MS)
+        rmSync(path, { force: true });
+      else
+        stale.push({ path, tried, session });
+    } catch {}
+  }
+  const next = stale.sort((a, b) => a.tried - b.tried)[0];
+  if (next) {
+    try {
+      utimesSync(next.path, now / 1000, now / 1000);
+    } catch {}
+  }
+  return { next: next?.session, unsaved: stale.length };
+}
+function sessionEndCommand(entry) {
+  const name = basename(entry);
+  return /^(session-start|session-end|codex-session-end)\.[jt]s$/.test(name) ? [join5(dirname(entry), `session-end${extname(name)}`)] : [entry, "hook:session-end"];
+}
+function saveInBackground(session) {
+  const child = spawn(process.execPath, sessionEndCommand(process.argv[1]), {
+    detached: true,
+    stdio: ["pipe", "ignore", "ignore"],
+    windowsHide: true
+  });
+  child.on("error", () => {});
+  child.stdin?.end(JSON.stringify(session));
+  child.unref();
+}
+
 // src/hooks/session-end.ts
 function hashFile(path) {
   try {
-    if (!existsSync6(path))
+    if (!existsSync7(path))
       return null;
-    return createHash("sha256").update(readFileSync4(path)).digest("hex");
+    return createHash("sha256").update(readFileSync5(path)).digest("hex");
   } catch {
     return null;
   }
@@ -2214,12 +2302,12 @@ async function main() {
   const cwd = data.cwd ?? process.cwd();
   const sessionId = data.session_id ?? "unknown";
   const transcriptPath = data.transcript_path;
-  const projectFile = join5(cwd, ".apsolut-cortex", "project.json");
-  if (!existsSync6(projectFile))
+  const projectFile = join6(cwd, ".apsolut-cortex", "project.json");
+  if (!existsSync7(projectFile))
     process.exit(0);
   let project = null;
   try {
-    project = JSON.parse(readFileSync4(projectFile, "utf-8"));
+    project = JSON.parse(readFileSync5(projectFile, "utf-8"));
   } catch {
     process.exit(0);
   }
@@ -2228,13 +2316,14 @@ async function main() {
   try {
     const db = await getDb();
     await upsertProject(db, { id: project.id, name: project.name, path: cwd });
-    const currentHashes = TRACKED_FILES.map((f) => ({ path: f, hash: hashFile(join5(cwd, f)) })).filter((h) => h.hash !== null);
+    const currentHashes = TRACKED_FILES.map((f) => ({ path: f, hash: hashFile(join6(cwd, f)) })).filter((h) => h.hash !== null);
     const changedFiles = await diffFileHashes(db, project.id, currentHashes);
     if (currentHashes.length > 0)
       await snapshotFileHashes(db, project.id, currentHashes);
     const projectContext = changedFiles.length > 0 ? `${project.name} (files changed: ${changedFiles.join(", ")})` : project.name;
     let compressionFailed = false;
     let transcriptCovered = false;
+    let transcriptHandled = false;
     let stored = 0;
     if (transcriptPath) {
       const token = await acquireLockWaiting(sessionId, 1e4);
@@ -2252,8 +2341,10 @@ async function main() {
           });
           if (result.failed)
             compressionFailed = true;
-          else
+          else {
+            transcriptHandled = true;
             transcriptCovered = result.new_cursor > 0;
+          }
           stored += result.memories_stored;
           if (result.memories_stored > 0 || result.raw_persisted > 0) {
             console.error(`[apsolut-cortex] SessionEnd tail: ${result.raw_persisted} raw msgs, ${result.memories_stored} memories`);
@@ -2265,6 +2356,8 @@ async function main() {
         }
       }
     }
+    if (transcriptHandled)
+      clearPending(sessionId);
     const currentObs = await getSessionObservations(db, sessionId);
     if (transcriptCovered)
       await markObservationsPromotedByIds(db, currentObs.map((o) => o.id));
@@ -2358,17 +2451,17 @@ async function main() {
       console.error(`[apsolut-cortex] reflector skipped: ${e}`);
     }
     try {
-      const fullMarker = join5(CORTEX_DIR, "last-full-export");
+      const fullMarker = join6(CORTEX_DIR, "last-full-export");
       let lastFull = 0;
-      if (existsSync6(fullMarker)) {
-        const parsed = Number(readFileSync4(fullMarker, "utf-8").trim());
+      if (existsSync7(fullMarker)) {
+        const parsed = Number(readFileSync5(fullMarker, "utf-8").trim());
         if (Number.isFinite(parsed))
           lastFull = parsed;
       }
       if (Date.now() - lastFull > 24 * 60 * 60 * 1000) {
         await exportVault(db);
         try {
-          writeFileSync4(fullMarker, String(Date.now()));
+          writeFileSync5(fullMarker, String(Date.now()));
         } catch {}
       } else {
         await exportVault(db, { projectIdFilter: project.id });
@@ -2377,6 +2470,9 @@ async function main() {
       console.error(`[apsolut-cortex] export skipped: ${e}`);
     }
     clearAllForSession(sessionId);
+    const { next } = transcriptHandled ? takeStalePending(project.id) : {};
+    if (next)
+      saveInBackground(next);
   } catch (e) {
     console.error(`[apsolut-cortex] session-end error: ${e}`);
     process.exit(0);
