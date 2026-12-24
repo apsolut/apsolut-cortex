@@ -9,6 +9,7 @@ import { join } from "path";
 import { tmpdir } from "os";
 import { runMigrations } from "./migrations/runner.js";
 import { upsertProject, upsertSession } from "./db.js";
+import { countTokens, countTranscriptTokens } from "./tokens.js";
 import { readTranscript, sliceRange, persistRawMessages, captureTranscript } from "./transcript.js";
 
 const tmpRoot = mkdtempSync(join(tmpdir(), "apsolut-cortex-transcript-test-"));
@@ -33,7 +34,7 @@ function writeTranscript(name: string, lines: object[]): string {
 
 describe("readTranscript", () => {
   test("returns empty array for a missing file", () => {
-    expect(readTranscript(join(tmpRoot, "nope.jsonl"))).toEqual([]);
+    expect(readTranscript(join(tmpRoot, "nope.jsonl"))).toEqual({ messages: [], total: 0 });
   });
 
   test("parses simple string-content messages with sequential msg_idx", () => {
@@ -42,7 +43,7 @@ describe("readTranscript", () => {
       { role: "assistant", content: "hello back" },
       { role: "user", content: "another" },
     ]);
-    const t = readTranscript(path);
+    const { messages: t } = readTranscript(path);
     expect(t.length).toBe(3);
     expect(t[0].msg_idx).toBe(0);
     expect(t[1].msg_idx).toBe(1);
@@ -58,7 +59,7 @@ describe("readTranscript", () => {
         { type: "tool_use", name: "Bash", input: { command: "ls" } },
       ] },
     ]);
-    const t = readTranscript(path);
+    const { messages: t } = readTranscript(path);
     expect(t.length).toBe(1);
     expect(t[0].content).toContain("let me run that");
     expect(t[0].content).toContain("[tool_use Bash:");
@@ -74,14 +75,45 @@ describe("readTranscript", () => {
         sessionId: "s",
       },
     ]);
-    const t = readTranscript(path);
-    expect(t.length).toBe(3);
-    // Non-message lines fall back to their top-level `type` as the role.
-    expect(t[0].role).toBe("last-prompt");
-    expect(t[1].role).toBe("user");
-    expect(t[1].content).toBe("user says hi");
-    expect(t[2].role).toBe("assistant");
-    expect(t[2].content).toContain("assistant replies");
+    const { messages: t } = readTranscript(path);
+    expect(t.length).toBe(2);
+    expect(t[0]).toMatchObject({ msg_idx: 1, role: "user", content: "user says hi" });
+    expect(t[1]).toMatchObject({ msg_idx: 2, role: "assistant" });
+    expect(t[1].content).toContain("assistant replies");
+  });
+
+  test("ignores Claude Code's own copies of requests, prompts and hook output", () => {
+    const noise = "global instructions and injected memories";
+    const path = writeTranscript("noise", [
+      { type: "queue-operation", operation: "enqueue", content: "a question" },
+      { type: "user", message: { role: "user", content: "a question" } },
+      { type: "api-request-blob", message: { role: "user", content: [{ type: "text", text: noise }] } },
+      { type: "api-request-blob", message: { role: "system", content: [{ type: "text", text: noise }] } },
+      { type: "attachment", attachment: { type: "hook_success", content: noise } },
+      { type: "user", isMeta: true, message: { role: "user", content: noise } },
+      { type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "an answer" }] } },
+    ]);
+    const { messages, total } = readTranscript(path);
+    expect(messages.map((m) => m.content)).toEqual(["a question", "an answer"]);
+    expect(total).toBe(7);
+    expect(countTranscriptTokens(path)).toBe(countTokens("a question") + countTokens("an answer"));
+  });
+
+  test("leaves out what cortex itself returned, and keeps other tool results", () => {
+    const path = writeTranscript("own-tools", [
+      { type: "assistant", message: { role: "assistant", content: [
+        { type: "tool_use", id: "t1", name: "mcp__apsolut-cortex__memory_search", input: { query: "exports" } },
+        { type: "tool_use", id: "t2", name: "Bash", input: { command: "ls" } },
+      ] } },
+      { type: "user", message: { role: "user", content: [
+        { type: "tool_result", tool_use_id: "t1", content: "a recalled fact" },
+        { type: "tool_result", tool_use_id: "t2", content: "a file" },
+      ] } },
+    ]);
+    const text = readTranscript(path).messages.map((m) => m.content).join("\n");
+    expect(text).not.toContain("memory_search");
+    expect(text).not.toContain("a recalled fact");
+    expect(text).toContain("a file");
   });
 
   test("skips malformed lines but keeps index alignment", () => {
@@ -94,7 +126,7 @@ describe("readTranscript", () => {
         JSON.stringify({ role: "user", content: "c" }),
       ].join("\n")
     );
-    const t = readTranscript(path);
+    const { messages: t } = readTranscript(path);
     expect(t.length).toBe(2);
     // Indexes are sequential across only the *valid* lines we keep.
     expect(t[0].msg_idx).toBe(0);
@@ -111,7 +143,7 @@ describe("sliceRange", () => {
       { role: "user", content: "2" },
       { role: "user", content: "3" },
     ]);
-    const t = readTranscript(path);
+    const { messages: t } = readTranscript(path);
     const s = sliceRange(t, 1, 3);
     expect(s.map((m) => m.content)).toEqual(["1", "2"]);
   });
@@ -125,7 +157,7 @@ describe("persistRawMessages + captureTranscript", () => {
       { role: "assistant", content: "second" },
     ]);
 
-    const t = readTranscript(path);
+    const { messages: t } = readTranscript(path);
     const n = await persistRawMessages(db, "s-1", t);
     expect(n).toBe(2);
 
@@ -196,7 +228,7 @@ describe("persistRawMessages — privacy", () => {
       { role: "user", content: "plain message" },
     ]);
 
-    const inserted = await persistRawMessages(db, "s-1", readTranscript(path));
+    const inserted = await persistRawMessages(db, "s-1", readTranscript(path).messages);
     expect(inserted).toBe(2);
 
     const rows = await db.execute(

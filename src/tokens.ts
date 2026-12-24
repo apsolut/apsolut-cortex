@@ -55,10 +55,25 @@ export function countTranscriptTokens(transcriptPath: string, fromMsgIdx = 0): n
     if (!line.trim()) continue;
     let msg: unknown;
     try { msg = JSON.parse(line); } catch { idx++; continue; }
-    if (idx >= fromMsgIdx) total += countTokens(flattenMessageContent(msg));
+    if (idx >= fromMsgIdx && isConversation(msg)) total += countTokens(flattenMessageContent(msg));
     idx++;
   }
   return total;
+}
+
+/**
+ * Is this transcript line something the user, the assistant or a tool said?
+ *
+ * Claude Code also logs copies of whole API requests, queued prompts, hook
+ * output and other bookkeeping in the same file. Those copies carry an inner
+ * user/system role, and hold the user's global instructions and the memories
+ * cortex injected, so the line's own `type` has to decide. Lines without a
+ * `type` are the flat { role, content } form.
+ */
+export function isConversation(line: unknown): boolean {
+  if (!line || typeof line !== "object") return false;
+  const { type, isMeta } = line as { type?: unknown; isMeta?: unknown };
+  return isMeta !== true && (type === undefined || type === "user" || type === "assistant");
 }
 
 /**

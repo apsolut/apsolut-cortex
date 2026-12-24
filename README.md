@@ -133,7 +133,7 @@ flagged. See [Project status](#project-status) for the honest caveats.
 | **Session-start injection** | Last session summary + top relevant memories loaded at the start of every session; first session shows an onboarding guide. |
 | **Session-end compression** | Observations are consolidated into memories via Claude Haiku (Ollama fallback), and a reflector pass merges large sessions into denser meta-memories. |
 | **Hybrid retrieval** | BM25 + vector search, with a JSONL audit log of per-source ranks. `apsolut-cortex correct` flags the last retrieval as a miss and can store the fix in one gesture. |
-| **Replaced facts** | When a fact changes, the old version is retired: kept as history, no longer searched or injected. Claude marks it with `replaces` / `replaced_by`, and the compression model looks for more after each run. `apsolut-cortex reinstate` lists and undoes. |
+| **Replaced facts** | When a fact changes, the old version is retired: kept as history, no longer searched or injected. Claude marks it with `replaces` / `replaced_by`, and the compression model looks for more after each run. It can miss some; tell Claude when it recalls something outdated. `apsolut-cortex reinstate` lists and undoes. |
 | **Range-linked memories** | `memory_recall(id)` returns the raw conversation slice a compressed memory was derived from. |
 | **Visibility layer** | `export` writes one markdown file per memory to an Obsidian-browseable vault, with compiled index / by-category / by-project / health views. Auto-exports on session end. |
 | **Curation CLI** | `promote` / `demote` trust tiers, `tag` / `untag`, `grep`, and guarded single or bulk `delete` (every bulk delete previews and refuses without `--yes`). |
@@ -314,6 +314,9 @@ checkout):
 APSOLUT_CORTEX_ANTHROPIC_API_KEY="op://<vault>/<item>/<field>"
 ```
 
+A reference cannot contain `:`. If the item title has one, use the item ID instead
+of the title (`op item get "<title>" --format json`, field `id`).
+
 and start Claude Code through cortex, from any project:
 
 ```bash
@@ -394,7 +397,7 @@ and trade-offs — lives in **[docs/CONFIG.md](docs/CONFIG.md)**.
   ├── models/         ← embedding model cache (downloads once)
   ├── logs/           ← retrievals.jsonl, corrections.jsonl, shadow.jsonl
   ├── obsidian/       ← exported vault (regenerated on session end)
-  ├── buffer/         ← per-session compression lock + cursor
+  ├── buffer/         ← per-session compression lock
   └── backup/         ← manual + pre-encrypt + pre-restore snapshots
 ```
 

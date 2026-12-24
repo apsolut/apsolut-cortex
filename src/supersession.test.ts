@@ -20,11 +20,12 @@ async function setup() {
   await runMigrations(db);
   await upsertProject(db, { id: "p", name: "p" });
   await upsertProject(db, { id: "other", name: "other" });
-  const add = (content: string, opts: { project?: string; trust?: string; embedding?: Float32Array } = {}) =>
+  const add = (content: string, opts: { project?: string; trust?: string; embedding?: Float32Array; pending?: boolean } = {}) =>
     insertMemory(db, {
       project_id: opts.project ?? "p", tier: "semantic", category: "fact",
       trust: opts.trust ?? "observed", content, context: null, source: "test",
       embedding: opts.embedding ?? VEC, weight: 1, session_id: null,
+      replacement_pending: opts.pending,
     });
   return { db, add };
 }
@@ -107,9 +108,11 @@ describe("retireReplaced", () => {
     const { db, add } = await setup();
     const a = await add("payments use Braintree");
     const b = await add("payments are in minor units");
-    const id = await add("payments use Adyen");
-    const retired = await retireReplaced(db, "p", [{ id, content: "payments use Adyen", embedding: VEC }],
-      async (pairs) => pairs.flatMap((p, i) => (p.older.includes("Braintree") ? [i, i] : [])));
+    await add("payments use Adyen", { pending: true });
+    const retired = await retireReplaced(db, "p", async (older) => {
+      const replaced = { older: older.findIndex((o) => o.includes("Braintree")), newer: 0 };
+      return [replaced, replaced];
+    });
     expect(retired).toBe(1);
     const left = (await searchGrep(db, "p", "payments", 5)).map((m) => m.id);
     expect(left).not.toContain(a);
@@ -120,13 +123,48 @@ describe("retireReplaced", () => {
   test("a batch on one topic does not crowd out what it replaces", async () => {
     const { db, add } = await setup();
     await add("vouched", { trust: "canonical" });
-    const batch = [];
-    for (const content of ["n1", "n2", "n3", "n4", "n5"]) batch.push({ id: await add(content), content, embedding: VEC });
     const outdated = await add("outdated");
-    const seen = new Set<string>();
-    await retireReplaced(db, "p", batch, async (pairs) => { pairs.forEach((p) => seen.add(p.older)); return [0]; });
-    expect([...seen]).toEqual(["outdated"]);
+    for (const content of ["n1", "n2", "n3", "n4", "n5"]) await add(content, { pending: true });
+    let seen: string[] = [];
+    await retireReplaced(db, "p", async (older) => { seen = older; return [{ older: 0, newer: 0 }]; });
+    expect(seen).toEqual(["outdated"]);
     expect((await listReplaced(db, "p")).map((r) => r.id)).toEqual([outdated]);
+    db.close();
+  });
+
+  test("an outdated fact is offered even behind many restatements of a related one", async () => {
+    const { db, add } = await setup();
+    const near = VEC.map((v, i) => (i < 60 ? 0 : v));
+    await add("keep the first row", { embedding: near });
+    for (let i = 0; i < 9; i++) await add(`rows are matched by email, wording ${i}`);
+    await add("keep the last row", { pending: true });
+    let seen: string[] = [];
+    await retireReplaced(db, "p", async (older) => { seen = older; return []; });
+    expect(seen).toContain("keep the first row");
+    db.close();
+  });
+
+  test("an unanswered check is asked again, an answered one is not", async () => {
+    const { db, add } = await setup();
+    await add("payments use Braintree");
+    await add("payments use Adyen", { pending: true });
+    let asked = 0;
+    const judge = (answer: [] | null) => async () => { asked++; return answer; };
+    await retireReplaced(db, "p", judge(null));
+    await retireReplaced(db, "p", judge([]));
+    await retireReplaced(db, "p", judge([]));
+    expect(asked).toBe(2);
+    db.close();
+  });
+
+  test("a check that comes late does not let an older fact replace a newer one", async () => {
+    const { db, add } = await setup();
+    await add("payments use Braintree", { pending: true });
+    await Bun.sleep(2);
+    await add("payments use Adyen");
+    let called = false;
+    await retireReplaced(db, "p", async () => { called = true; return []; });
+    expect(called).toBe(false);
     db.close();
   });
 
@@ -135,23 +173,21 @@ describe("retireReplaced", () => {
     await add("canonical", { trust: "canonical" });
     await add("proven", { trust: "proven" });
     await add("unrelated", { embedding: FAR });
-    const batch = await Promise.all(["one", "two"].map(async (content) => ({
-      id: await add(content), content, embedding: VEC,
-    })));
+    for (const content of ["one", "two"]) await add(content, { pending: true });
     let called = false;
-    await retireReplaced(db, "p", batch, async () => { called = true; return [0]; });
+    await retireReplaced(db, "p", async () => { called = true; return [{ older: 0, newer: 0 }]; });
     expect(called).toBe(false);
     db.close();
   });
 });
 
 describe("parseReplaced", () => {
-  test("maps offered pair numbers and drops everything else", () => {
-    expect(parseReplaced('{"replaced":[1,3]}', 3)).toEqual([0, 2]);
-    expect(parseReplaced('Sure! {"replaced":[2]}', 3)).toEqual([1]);
-    expect(parseReplaced('{"replaced":[0,4,-1,1.5,"2"]}', 3)).toEqual([]);
-    expect(parseReplaced('{"replaced":"all"}', 3)).toEqual([]);
-    expect(() => parseReplaced("none", 3)).toThrow();
+  test("maps offered numbers and drops everything else", () => {
+    expect(parseReplaced('{"replaced":[{"older":1,"newer":2}]}', 3, 2)).toEqual([{ older: 0, newer: 1 }]);
+    expect(parseReplaced('Sure! {"replaced":[{"older":3,"newer":1}]}', 3, 2)).toEqual([{ older: 2, newer: 0 }]);
+    expect(parseReplaced('{"replaced":[{"older":4,"newer":1},{"older":1,"newer":3},{"older":"1","newer":1},{"older":1},null,1]}', 3, 2)).toEqual([]);
+    expect(parseReplaced('{"replaced":"all"}', 3, 2)).toEqual([]);
+    expect(() => parseReplaced("none", 3, 2)).toThrow();
   });
 });
 

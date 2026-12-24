@@ -12,7 +12,7 @@
 import { existsSync, readFileSync } from "fs";
 import type { DbConn } from "./db.js";
 import { insertRawMessage } from "./db.js";
-import { flattenMessageContent } from "./tokens.js";
+import { flattenMessageContent, isConversation } from "./tokens.js";
 import { parseRedacted, stripPrivate } from "./privacy.js";
 
 export interface TranscriptMessage {
@@ -27,21 +27,25 @@ export interface TranscriptMessage {
 }
 
 /**
- * Parse a Claude Code transcript file. Each line is a JSON object; bad
- * lines are skipped. Order is preserved and indices are 0-based from
- * the start of the file.
+ * Parse a Claude Code transcript file. Each line is a JSON object; bad lines
+ * and lines that are not conversation are skipped. Order is preserved and
+ * indices are 0-based line positions in the file, so `total` (every line)
+ * is where the next read continues.
  */
-export function readTranscript(transcriptPath: string): TranscriptMessage[] {
-  if (!existsSync(transcriptPath)) return [];
+export function readTranscript(transcriptPath: string): CapturedTranscript {
+  if (!existsSync(transcriptPath)) return { messages: [], total: 0 };
   let raw: string;
-  try { raw = readFileSync(transcriptPath, "utf-8"); } catch { return []; }
+  try { raw = readFileSync(transcriptPath, "utf-8"); } catch { return { messages: [], total: 0 }; }
 
   const out: TranscriptMessage[] = [];
+  const ownCalls = new Set<string>();
   let idx = 0;
   for (const line of raw.split(/\r?\n/)) {
     if (!line.trim()) continue;
     let msg: unknown;
     try { msg = parseRedacted(line); } catch { idx++; continue; }
+    if (!isConversation(msg)) { idx++; continue; }
+    dropOwnMemoryCalls(msg, ownCalls);
     // Claude Code lines carry the role inside a `message` envelope and a
     // line kind in top-level `type` ("user", "assistant", "attachment",
     // ...). Prefer the inner role, fall back to flat `role`, then `type`.
@@ -62,7 +66,26 @@ export function readTranscript(transcriptPath: string): TranscriptMessage[] {
     });
     idx++;
   }
-  return out;
+  return { messages: out, total: idx };
+}
+
+const OWN_TOOL = /apsolut-cortex__memory_/;
+
+/**
+ * Remove cortex's own tool calls and their results from a message. What
+ * memory_search returned is already stored; reading it as conversation would
+ * store it again as something new.
+ */
+function dropOwnMemoryCalls(line: unknown, ownCalls: Set<string>): void {
+  const message = (line as { message?: { content?: unknown } }).message;
+  if (!message || !Array.isArray(message.content)) return;
+  message.content = message.content.filter((block: { type?: string; id?: string; name?: string; tool_use_id?: string }) => {
+    if (block?.type === "tool_use" && OWN_TOOL.test(block.name ?? "")) {
+      if (block.id) ownCalls.add(block.id);
+      return false;
+    }
+    return !(block?.type === "tool_result" && ownCalls.has(block.tool_use_id ?? ""));
+  });
 }
 
 /**
@@ -136,10 +159,9 @@ export interface CapturedTranscript {
   /** Sanitized messages, original `msg_idx` preserved. */
   messages: TranscriptMessage[];
   /**
-   * Number of messages in the file before sanitizing. The compression cursor
-   * is an index into the *file*, so it must advance past private messages
-   * that were dropped — otherwise the window never clears and every
-   * subsequent run re-reads the same tail forever.
+   * Number of lines in the file. The compression position is an index into the
+   * *file*, so it must advance past lines that were dropped — otherwise the
+   * window never clears and every subsequent run re-reads the same tail forever.
    */
   total: number;
 }
@@ -160,9 +182,8 @@ export async function captureTranscript(
   sessionId: string,
   transcriptPath: string
 ): Promise<CapturedTranscript> {
-  const transcript = readTranscript(transcriptPath);
-  if (transcript.length === 0) return { messages: [], total: 0 };
-  const safe = sanitizeTranscript(transcript);
+  const { messages, total } = readTranscript(transcriptPath);
+  const safe = sanitizeTranscript(messages).filter((m) => m.content.trim());
   await persistRawMessages(db, sessionId, safe);
-  return { messages: safe, total: transcript.length };
+  return { messages: safe, total };
 }

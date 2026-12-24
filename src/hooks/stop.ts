@@ -54,10 +54,10 @@ async function main() {
     let scanned = 0;
     if (!transcriptText && data.transcript_path) {
       const { readTranscript } = await import("../transcript.js");
-      const all = readTranscript(data.transcript_path);
+      const { messages, total } = readTranscript(data.transcript_path);
       const from = readScanCursor(sessionId);
-      scanned = all.length;
-      transcriptText = all
+      scanned = total;
+      transcriptText = messages
         .filter((m) => m.msg_idx >= from && m.role === "assistant")
         .map((m) => m.content)
         .join("\n");

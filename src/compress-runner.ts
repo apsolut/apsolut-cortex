@@ -9,7 +9,8 @@
  * primary, Ollama fallback, circuit breaker, JSON output schema) by
  * adapting transcript messages into the "observation" shape it expects.
  *
- * Idempotency: writes are gated by the cursor (last compressed msg_idx).
+ * Idempotency: writes are gated by the cursor (last compressed line), kept in
+ * the sessions table and saved in the same transaction as the memories.
  * Concurrent invocations are prevented at the call site via tryAcquireLock.
  * `findDuplicate` provides a second safety net via embedding similarity.
  */
@@ -20,13 +21,14 @@ import {
   findDuplicate,
   bumpWeight,
   upsertSession,
+  getCompressedTo,
+  setCompressedTo,
   type MemoryTier,
   type MemoryCategory,
 } from "./db.js";
 import { embed } from "./embed.js";
 import { compressSession } from "./compress.js";
-import { retireReplaced, type StoredMemory } from "./reconcile.js";
-import { readCursor, writeCursor } from "./buffer.js";
+import { retireReplaced } from "./reconcile.js";
 import { captureTranscript, sliceRange, type TranscriptMessage } from "./transcript.js";
 import { CORTEX_CORRECTION_WEIGHT } from "./config.js";
 
@@ -38,6 +40,8 @@ export interface CompressSliceArgs {
   transcriptPath: string;
   /** Marker stored on each new memory's `source` column. */
   source: "precompact" | "compress-worker" | "session-end";
+  /** Replaced in tests, which must not download the embedding model. */
+  embedText?: typeof embed;
 }
 
 export interface CompressSliceResult {
@@ -62,7 +66,7 @@ export interface CompressSliceResult {
  * cursor — safe to call frequently.
  */
 export async function compressSlice(args: CompressSliceArgs): Promise<CompressSliceResult> {
-  const { db, sessionId, projectId, projectName, transcriptPath, source } = args;
+  const { db, sessionId, projectId, projectName, transcriptPath, source, embedText = embed } = args;
 
   // Make sure the session row exists before we attach memories to it.
   await upsertSession(db, { id: sessionId, project_id: projectId });
@@ -78,7 +82,7 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
   //    not from the last surviving message: a private message at the tail is
   //    dropped from `transcript`, and anchoring the cursor to it would leave
   //    the window permanently unclosed.
-  const cursor = readCursor(sessionId);
+  const cursor = await getCompressedTo(db, sessionId);
   const endIdx = total;
   if (cursor >= endIdx) {
     return { raw_persisted: transcript.length, memories_stored: 0, duplicates_bumped: 0, new_cursor: cursor };
@@ -108,56 +112,62 @@ export async function compressSlice(args: CompressSliceArgs): Promise<CompressSl
     };
   }
   const { memories, summary } = compression;
-  if (summary) await upsertSession(db, { id: sessionId, project_id: projectId, summary });
 
-  // 4) Insert memories with the source range, dedup by embedding.
-  const added: StoredMemory[] = [];
-  let bumped = 0;
+  // Embed before the transaction: loading the model takes seconds, and every
+  // other hook would wait on the write lock meanwhile.
+  const prepared = [];
   for (const mem of memories) {
-    const textToEmbed = mem.context ? `${mem.content} ${mem.context}` : mem.content;
     let embedding: Float32Array | null = null;
-    try { embedding = await embed(textToEmbed); }
+    try { embedding = await embedText(mem.context ? `${mem.content} ${mem.context}` : mem.content); }
     catch (e) { process.stderr.write(`[apsolut-cortex] embed failed: ${e}\n`); }
+    prepared.push({ mem, embedding });
+  }
 
-    if (embedding) {
-      const dup = await findDuplicate(db, projectId, embedding, mem.content);
+  // 4) Memories, recap and position are saved together or not at all: a crash
+  //    in between used to leave memories behind for the retry to store again.
+  let stored = 0;
+  let bumped = 0;
+  const tx = await db.transaction("write");
+  try {
+    for (const { mem, embedding } of prepared) {
+      const dup = embedding && (await findDuplicate(tx, projectId, embedding, mem.content));
       if (dup) {
-        await bumpWeight(db, dup.id);
+        await bumpWeight(tx, dup.id);
         bumped++;
         continue;
       }
+      await insertMemory(tx, {
+        project_id: projectId,
+        tier: mem.tier as MemoryTier,
+        category: mem.category as MemoryCategory,
+        trust: "observed",
+        content: mem.content,
+        context: mem.context ?? null,
+        source,
+        embedding,
+        weight: mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1.0,
+        session_id: sessionId,
+        source_session_id: sessionId,
+        source_start_msg_idx: cursor,
+        source_end_msg_idx: endIdx,
+        replacement_pending: true,
+      });
+      stored++;
     }
-
-    const weight = mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1.0;
-    const id = await insertMemory(db, {
-      project_id: projectId,
-      tier: mem.tier as MemoryTier,
-      category: mem.category as MemoryCategory,
-      trust: "observed",
-      content: mem.content,
-      context: mem.context ?? null,
-      source,
-      embedding,
-      weight,
-      session_id: sessionId,
-      source_session_id: sessionId,
-      source_start_msg_idx: cursor,
-      source_end_msg_idx: endIdx,
-    });
-    added.push({ id, content: mem.content, embedding });
+    if (summary) await upsertSession(tx, { id: sessionId, project_id: projectId, summary });
+    // Even with nothing worth keeping, so the same slice is not read again.
+    await setCompressedTo(tx, sessionId, endIdx);
+    await tx.commit();
+  } finally {
+    tx.close();
   }
 
-  // 5) Advance the cursor. Even when zero memories were produced (model
-  //    decided nothing was worth keeping), we still advance so we do not
-  //    re-process the same slice next time.
-  writeCursor(sessionId, endIdx);
-
-  // Last, so being killed here costs a clean-up and not a memory.
-  await retireReplaced(db, projectId, added);
+  // Last: the new memories are marked pending, so being killed here only postpones it.
+  await retireReplaced(db, projectId);
 
   return {
     raw_persisted: transcript.length,
-    memories_stored: added.length,
+    memories_stored: stored,
     duplicates_bumped: bumped,
     new_cursor: endIdx,
   };

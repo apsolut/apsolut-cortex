@@ -51,10 +51,10 @@ force-acquiring. This is the emergency capture moment.
 - Works in both dev (`bun run src/cli.ts`) and dist (`apsolut-cortex`)
   invocations because the spawned child uses `process.argv[0..2]` to
   re-invoke the dispatcher.
-- The cursor file makes the worker idempotent and resumable across
+- The cursor (a file until 0.16.1, now `sessions.compressed_to`) makes the worker idempotent and resumable across
   process kills — a half-finished compression cannot lose data because
   the source transcript is still on disk and the cursor only advances
-  *after* memories are written.
+  together with the memories.
 
 **Negative:**
 

@@ -18,6 +18,7 @@ import {
   getUnprocessedObservations,
   markObservationsPromotedByIds,
   countUnprocessedObservations,
+  countSessionMemories,
   insertMemory,
   findDuplicate,
   bumpWeight,
@@ -28,7 +29,7 @@ import {
   upsertProject,
 } from "../db.js";
 import { compressSession } from "../compress.js";
-import { retireReplaced, type StoredMemory } from "../reconcile.js";
+import { retireReplaced } from "../reconcile.js";
 import { embed } from "../embed.js";
 import { TRACKED_FILES, CORTEX_CORRECTION_WEIGHT, CORTEX_RAW_RETENTION_DAYS } from "../config.js";
 import { exportVault } from "../export.js";
@@ -74,14 +75,6 @@ async function main() {
     const db = await getDb();
     // Foreign key on sessions.project_id — see post-tool-use.ts.
     await upsertProject(db, { id: project.id, name: project.name, path: cwd });
-    const currentObs = await getSessionObservations(db, sessionId);
-    const staleObs = await getUnprocessedObservations(db, project.id, sessionId);
-    const observations = [...currentObs, ...staleObs];
-    // Only these ids get promoted on success. Anything beyond the recovery
-    // batch stays unprocessed and is picked up by the next session instead of
-    // being written off unseen.
-    const observationIds = observations.map((o) => o.id);
-
     // Detect which tracked files changed since session start
     const currentHashes = TRACKED_FILES
       .map((f) => ({ path: f, hash: hashFile(join(cwd, f)) }))
@@ -96,8 +89,63 @@ async function main() {
       ? `${project.name} (files changed: ${changedFiles.join(", ")})`
       : project.name;
 
+    // ── M6: final transcript capture + compress tail ────────────────────
+    // If transcript_path is present (M6 hook install), persist any
+    // remaining raw_messages and compress the slice the cursor hasn't
+    // covered yet. This guarantees that on the next session, memory_recall
+    // can resolve every memory created this session back to raw context.
+    let compressionFailed = false;
+    let transcriptCovered = false;
+    let stored = 0;
+    if (transcriptPath) {
+      // Wait for an in-flight worker instead of racing it. The tail pass only
+      // ever ran because the lock was *checked* and then ignored, so two
+      // processes could read the same cursor, pay for two provider calls and
+      // overwrite each other's advance.
+      const token = await acquireLockWaiting(sessionId, 10_000);
+      if (!token) {
+        console.error(
+          "[apsolut-cortex] SessionEnd tail skipped — a compression worker still holds the lock; its run covers this window"
+        );
+      } else {
+        try {
+          const result = await compressSlice({
+            db,
+            sessionId,
+            projectId: project.id,
+            projectName: projectContext,
+            transcriptPath,
+            source: "session-end",
+          });
+          if (result.failed) compressionFailed = true;
+          else transcriptCovered = result.new_cursor > 0;
+          stored += result.memories_stored;
+          if (result.memories_stored > 0 || result.raw_persisted > 0) {
+            console.error(
+              `[apsolut-cortex] SessionEnd tail: ${result.raw_persisted} raw msgs, ${result.memories_stored} memories`
+            );
+          }
+        } catch (e) {
+          console.error(`[apsolut-cortex] SessionEnd tail compression failed: ${e}`);
+        } finally {
+          releaseLock(sessionId, token);
+        }
+      }
+    }
+
+    // This session's observations were captured from the same conversation, so
+    // compressing them as well would store every fact a second time, reworded.
+    const currentObs = await getSessionObservations(db, sessionId);
+    if (transcriptCovered) await markObservationsPromotedByIds(db, currentObs.map((o) => o.id));
+    const staleObs = await getUnprocessedObservations(db, project.id, sessionId);
+    const observations = transcriptPath ? staleObs : [...currentObs, ...staleObs];
+    // Only these ids get promoted on success. Anything beyond the recovery
+    // batch stays unprocessed and is picked up by the next session instead of
+    // being written off unseen.
+    const observationIds = observations.map((o) => o.id);
+
     const compression = await compressSession(observations, projectContext);
-    let compressionFailed = compression === null;
+    if (!compression) compressionFailed = true;
     const { memories, summary } = compression ?? { memories: [], summary: "" };
 
     // Embed *before* opening the write transaction. The first embed() call
@@ -117,7 +165,6 @@ async function main() {
     }
 
     // Wrap memory storage + observation promotion + session update in a transaction
-    const added: StoredMemory[] = [];
     const tx = await db.transaction("write");
     try {
       for (const { mem, embedding: embeddingRaw } of prepared) {
@@ -132,7 +179,7 @@ async function main() {
 
         const weight = mem.category === "correction" ? CORTEX_CORRECTION_WEIGHT : 1.0;
 
-        const id = await insertMemory(tx, {
+        await insertMemory(tx, {
           project_id: project.id,
           tier: mem.tier,
           category: mem.category,
@@ -143,11 +190,12 @@ async function main() {
           embedding: embeddingRaw,
           weight,
           session_id: sessionId,
+          replacement_pending: true,
         });
-        added.push({ id, content: mem.content, embedding: embeddingRaw });
+        stored++;
       }
 
-      if (observationIds.length > 0 && !compressionFailed) {
+      if (observationIds.length > 0 && compression) {
         await markObservationsPromotedByIds(tx, observationIds);
       }
 
@@ -155,10 +203,9 @@ async function main() {
         id: sessionId,
         project_id: project.id,
         ended_at: Date.now(),
-        // These observations are mostly errors, and may come from older sessions.
-        // The transcript pass below writes the real recap.
+        // With a transcript, these observations come from older sessions.
         summary: transcriptPath ? undefined : summary || undefined,
-        memories_stored: added.length,
+        memories_stored: await countSessionMemories(tx, sessionId),
       });
 
       await tx.commit();
@@ -194,67 +241,21 @@ async function main() {
       console.error(`[apsolut-cortex] raw retention purge skipped: ${e}`);
     }
 
-    // ── M6: final transcript capture + compress tail ────────────────────
-    // If transcript_path is present (M6 hook install), persist any
-    // remaining raw_messages and compress the slice the cursor hasn't
-    // covered yet. This guarantees that on the next session, memory_recall
-    // can resolve every memory created this session back to raw context.
-    if (transcriptPath) {
-      // Wait for an in-flight worker instead of racing it. The tail pass only
-      // ever ran because the lock was *checked* and then ignored, so two
-      // processes could read the same cursor, pay for two provider calls and
-      // overwrite each other's advance.
-      const token = await acquireLockWaiting(sessionId, 10_000);
-      if (!token) {
-        console.error(
-          "[apsolut-cortex] SessionEnd tail skipped — a compression worker still holds the lock; its run covers this window"
-        );
-      } else {
-        try {
-          const result = await compressSlice({
-            db,
-            sessionId,
-            projectId: project.id,
-            projectName: project.name,
-            transcriptPath,
-            source: "session-end",
-          });
-          if (result.failed) compressionFailed = true;
-          if (result.memories_stored > 0 || result.raw_persisted > 0) {
-            console.error(
-              `[apsolut-cortex] SessionEnd tail: ${result.raw_persisted} raw msgs, ${result.memories_stored} memories`
-            );
-          }
-        } catch (e) {
-          console.error(`[apsolut-cortex] SessionEnd tail compression failed: ${e}`);
-        } finally {
-          releaseLock(sessionId, token);
-        }
-      }
-    }
-
-    if (transcriptPath && summary) {
-      // No recap from the transcript (provider failed, or it was empty).
-      await db.execute({
-        sql: "UPDATE sessions SET summary = ? WHERE id = ? AND (summary IS NULL OR summary = '')",
-        args: [summary, sessionId],
-      });
-    }
-
     if (compressionFailed) {
       console.log(JSON.stringify({ systemMessage: "apsolut-cortex: session compression failed (no provider available) — observations kept for next session. Set APSOLUT_CORTEX_ANTHROPIC_API_KEY or run Ollama." }));
     }
 
-    // After every compression, so running out of time costs a clean-up only.
-    const retired = await retireReplaced(db, project.id, added);
+    // After every compression, so running out of time only postpones it.
+    const retired = await retireReplaced(db, project.id);
     if (retired > 0) {
       console.error(`[apsolut-cortex] ${retired} outdated memories replaced (list: apsolut-cortex reinstate)`);
     }
 
     // ── M6 reflector: consolidate large sessions into denser memories ──
     try {
-      const ref = await maybeReflect(db, sessionId, project.id, project.name);
-      if (ref.triggered) {
+      // Nothing new means the last end of this session already did it.
+      const ref = stored > 0 && (await maybeReflect(db, sessionId, project.id, project.name));
+      if (ref && ref.triggered) {
         console.error(
           `[apsolut-cortex] reflector: ${ref.reflections_stored} reflections from ${ref.source_memories} memories (${ref.source_tokens} tok)`
         );
@@ -289,7 +290,7 @@ async function main() {
       console.error(`[apsolut-cortex] export skipped: ${e}`);
     }
 
-    // Clean up per-session buffer artifacts (cursor + any stray lock).
+    // Clean up per-session buffer artifacts (the lock is left alone).
     clearAllForSession(sessionId);
   } catch (e) {
     console.error(`[apsolut-cortex] session-end error: ${e}`);
