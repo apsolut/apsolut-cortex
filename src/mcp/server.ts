@@ -36,6 +36,7 @@ import {
   type MemoryTier,
   type Memory,
 } from "../db.js";
+import { agentLabel } from "../agent-name.js";
 import { embed } from "../embed.js";
 import { stripPrivate } from "../privacy.js";
 import { validateMemoryInput } from "../validate.js";
@@ -371,7 +372,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
             );
             return [
               `[${i + 1}] ID: ${r.id}`,
-              `    ${r.tier}/${r.category} · trust: ${r.trust} · weight: ${r.weight.toFixed(2)} · ${age}d ago`,
+              `    ${r.tier}/${r.category} · trust: ${r.trust} · weight: ${r.weight.toFixed(2)} · ${age}d ago${r.agent ? ` · saved by ${r.agent}` : ""}`,
               `    ${fenceContent(r.content)}`,
               r.context ? `    Context: ${fenceContent(r.context)}` : "",
             ]
@@ -453,6 +454,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
           content,
           context,
           source: "manual",
+          agent: agentLabel(server.getClientVersion()?.name),
           embedding: embeddingRaw,
           weight,
           session_id: null,
@@ -547,6 +549,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
             content: correction,
             context: `Replaced wrong memory ${id}`,
             source: "manual",
+            agent: agentLabel(server.getClientVersion()?.name),
             embedding,
             weight: CORTEX_CORRECTION_WEIGHT,
             session_id: null,

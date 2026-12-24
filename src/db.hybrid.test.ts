@@ -43,7 +43,7 @@ function seed(db: Client, content: string, embedding: Float32Array | null) {
 function fakeMemory(id: string): Memory {
   return {
     id, project_id: "p-1", tier: "semantic", category: "fact", trust: "observed",
-    content: id, context: null, source: "test", embedding: null, weight: 1,
+    content: id, context: null, source: "test", agent: null, embedding: null, weight: 1,
     used_count: 0, last_used: null, created_at: Date.now(), session_id: null,
     flagged: 0, flag_reason: null,
     source_session_id: null, source_start_msg_idx: null, source_end_msg_idx: null, valid_to: null, superseded_by: null,

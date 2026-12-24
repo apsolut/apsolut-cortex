@@ -64,6 +64,7 @@ function frontmatter(m: Memory, projectName: string): string {
     ["created_at", isoDate(m.created_at)],
     ["last_used", m.last_used ? isoDate(m.last_used) : null],
     ["source", m.source],
+    ["agent", m.agent],
     ["source_session_id", m.source_session_id],
     ["valid_to", m.valid_to ? isoDate(m.valid_to) : null],
     ["superseded_by", m.superseded_by],
