@@ -2224,13 +2224,56 @@ async function maybeReflect(db, sessionId, projectId, projectName) {
 }
 
 // src/pending-sessions.ts
+import { spawn } from "child_process";
 import { existsSync as existsSync6, mkdirSync as mkdirSync4, readdirSync as readdirSync3, readFileSync as readFileSync4, rmSync, statSync as statSync2, utimesSync, writeFileSync as writeFileSync4 } from "fs";
-import { join as join5 } from "path";
+import { basename, dirname, extname, join as join5 } from "path";
 var PENDING_DIR = join5(CORTEX_DIR, "pending");
 var RETRY_AFTER_MS = 2 * 60000;
+var GIVE_UP_AFTER_MS = 30 * 24 * 60 * 60000;
 var noteFor = (sessionId, dir) => join5(dir, `${sessionId.replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
 function clearPending(sessionId, dir = PENDING_DIR) {
   rmSync(noteFor(sessionId, dir), { force: true });
+}
+function takeStalePending(projectId, now = Date.now(), dir = PENDING_DIR) {
+  if (!existsSync6(dir))
+    return { unsaved: 0 };
+  const stale = [];
+  for (const name of readdirSync3(dir)) {
+    const path = join5(dir, name);
+    try {
+      const tried = statSync2(path).mtimeMs;
+      if (now - tried < RETRY_AFTER_MS)
+        continue;
+      const session = JSON.parse(readFileSync4(path, "utf-8"));
+      if (session.project_id !== projectId)
+        continue;
+      if (now - session.ended_at > GIVE_UP_AFTER_MS)
+        rmSync(path, { force: true });
+      else
+        stale.push({ path, tried, session });
+    } catch {}
+  }
+  const next = stale.sort((a, b) => a.tried - b.tried)[0];
+  if (next) {
+    try {
+      utimesSync(next.path, now / 1000, now / 1000);
+    } catch {}
+  }
+  return { next: next?.session, unsaved: stale.length };
+}
+function sessionEndCommand(entry) {
+  const name = basename(entry);
+  return /^(session-start|session-end|codex-session-end)\.[jt]s$/.test(name) ? [join5(dirname(entry), `session-end${extname(name)}`)] : [entry, "hook:session-end"];
+}
+function saveInBackground(session) {
+  const child = spawn(process.execPath, sessionEndCommand(process.argv[1]), {
+    detached: true,
+    stdio: ["pipe", "ignore", "ignore"],
+    windowsHide: true
+  });
+  child.on("error", () => {});
+  child.stdin?.end(JSON.stringify(session));
+  child.unref();
 }
 
 // src/hooks/session-end.ts
@@ -2427,6 +2470,9 @@ async function main() {
       console.error(`[apsolut-cortex] export skipped: ${e}`);
     }
     clearAllForSession(sessionId);
+    const { next } = transcriptHandled ? takeStalePending(project.id) : {};
+    if (next)
+      saveInBackground(next);
   } catch (e) {
     console.error(`[apsolut-cortex] session-end error: ${e}`);
     process.exit(0);
