@@ -469,6 +469,24 @@ var init__007_supersession = __esm(() => {
   _007_supersession_default = migration7;
 });
 
+// src/migrations/008-session-progress.ts
+var migration8, _008_session_progress_default;
+var init__008_session_progress = __esm(() => {
+  migration8 = {
+    name: "008-session-progress",
+    async up(client) {
+      const has = async (table, column) => (await client.execute(`PRAGMA table_info(${table})`)).rows.some((r) => r.name === column);
+      if (!await has("sessions", "compressed_to")) {
+        await client.execute("ALTER TABLE sessions ADD COLUMN compressed_to INTEGER NOT NULL DEFAULT 0");
+      }
+      if (!await has("memories", "replacement_pending")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN replacement_pending INTEGER NOT NULL DEFAULT 0");
+      }
+    }
+  };
+  _008_session_progress_default = migration8;
+});
+
 // src/migrations/runner.ts
 async function runMigrations(client, migrations = MIGRATIONS) {
   await ensureMigrationsTable(client);
@@ -560,6 +578,7 @@ var init_runner = __esm(() => {
   init__005_observation_prompt_id();
   init__006_decay_clock();
   init__007_supersession();
+  init__008_session_progress();
   MIGRATIONS = [
     _001_initial_schema_default,
     _002_range_linked_memories_default,
@@ -567,7 +586,8 @@ var init_runner = __esm(() => {
     _004_memory_tags_default,
     _005_observation_prompt_id_default,
     _006_decay_clock_default,
-    _007_supersession_default
+    _007_supersession_default,
+    _008_session_progress_default
   ];
 });
 
@@ -744,6 +764,12 @@ var init_db = __esm(() => {
 });
 
 // src/tokens.ts
+function isConversation(line) {
+  if (!line || typeof line !== "object")
+    return false;
+  const { type, isMeta } = line;
+  return isMeta !== true && (type === undefined || type === "user" || type === "assistant");
+}
 function flattenMessageContent(msg) {
   if (!msg || typeof msg !== "object")
     return "";
@@ -784,14 +810,15 @@ var init_tokens = () => {};
 import { existsSync as existsSync3, readFileSync as readFileSync2 } from "fs";
 function readTranscript(transcriptPath) {
   if (!existsSync3(transcriptPath))
-    return [];
+    return { messages: [], total: 0 };
   let raw;
   try {
     raw = readFileSync2(transcriptPath, "utf-8");
   } catch {
-    return [];
+    return { messages: [], total: 0 };
   }
   const out = [];
+  const ownCalls = new Set;
   let idx = 0;
   for (const line of raw.split(/\r?\n/)) {
     if (!line.trim())
@@ -803,6 +830,11 @@ function readTranscript(transcriptPath) {
       idx++;
       continue;
     }
+    if (!isConversation(msg)) {
+      idx++;
+      continue;
+    }
+    dropOwnMemoryCalls(msg, ownCalls);
     const obj = msg && typeof msg === "object" ? msg : {};
     const inner = obj.message && typeof obj.message === "object" ? obj.message : null;
     const role = typeof inner?.role === "string" ? inner.role : typeof obj.role === "string" ? obj.role : typeof obj.type === "string" ? obj.type : "unknown";
@@ -814,12 +846,27 @@ function readTranscript(transcriptPath) {
     });
     idx++;
   }
-  return out;
+  return { messages: out, total: idx };
 }
+function dropOwnMemoryCalls(line, ownCalls) {
+  const message = line.message;
+  if (!message || !Array.isArray(message.content))
+    return;
+  message.content = message.content.filter((block) => {
+    if (block?.type === "tool_use" && OWN_TOOL.test(block.name ?? "")) {
+      if (block.id)
+        ownCalls.add(block.id);
+      return false;
+    }
+    return !(block?.type === "tool_result" && ownCalls.has(block.tool_use_id ?? ""));
+  });
+}
+var OWN_TOOL;
 var init_transcript = __esm(() => {
   init_db();
   init_tokens();
   init_privacy();
+  OWN_TOOL = /apsolut-cortex__memory_/;
 });
 
 // src/hooks/stop.ts
@@ -952,10 +999,10 @@ async function main() {
     let scanned = 0;
     if (!transcriptText && data.transcript_path) {
       await Promise.resolve().then(() => init_transcript());
-      const all = readTranscript(data.transcript_path);
+      const { messages, total } = readTranscript(data.transcript_path);
       const from = readScanCursor(sessionId);
-      scanned = all.length;
-      transcriptText = all.filter((m) => m.msg_idx >= from && m.role === "assistant").map((m) => m.content).join(`
+      scanned = total;
+      transcriptText = messages.filter((m) => m.msg_idx >= from && m.role === "assistant").map((m) => m.content).join(`
 `);
     }
     if (!transcriptText) {

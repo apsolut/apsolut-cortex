@@ -408,6 +408,24 @@ var init__007_supersession = __esm(() => {
   _007_supersession_default = migration7;
 });
 
+// src/migrations/008-session-progress.ts
+var migration8, _008_session_progress_default;
+var init__008_session_progress = __esm(() => {
+  migration8 = {
+    name: "008-session-progress",
+    async up(client) {
+      const has = async (table, column) => (await client.execute(`PRAGMA table_info(${table})`)).rows.some((r) => r.name === column);
+      if (!await has("sessions", "compressed_to")) {
+        await client.execute("ALTER TABLE sessions ADD COLUMN compressed_to INTEGER NOT NULL DEFAULT 0");
+      }
+      if (!await has("memories", "replacement_pending")) {
+        await client.execute("ALTER TABLE memories ADD COLUMN replacement_pending INTEGER NOT NULL DEFAULT 0");
+      }
+    }
+  };
+  _008_session_progress_default = migration8;
+});
+
 // src/migrations/runner.ts
 async function runMigrations(client, migrations = MIGRATIONS) {
   await ensureMigrationsTable(client);
@@ -499,6 +517,7 @@ var init_runner = __esm(() => {
   init__005_observation_prompt_id();
   init__006_decay_clock();
   init__007_supersession();
+  init__008_session_progress();
   MIGRATIONS = [
     _001_initial_schema_default,
     _002_range_linked_memories_default,
@@ -506,7 +525,8 @@ var init_runner = __esm(() => {
     _004_memory_tags_default,
     _005_observation_prompt_id_default,
     _006_decay_clock_default,
-    _007_supersession_default
+    _007_supersession_default,
+    _008_session_progress_default
   ];
 });
 
@@ -789,7 +809,7 @@ async function main() {
     });
     const sessionCount = sessionCountResult.rows[0]?.n ?? 0;
     const lastSessionResult = await db.execute({
-      sql: "SELECT summary, COALESCE(ended_at, started_at) AS ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL ORDER BY 2 DESC LIMIT 1",
+      sql: "SELECT summary, COALESCE(ended_at, started_at) AS ended_at FROM sessions WHERE project_id = ? AND summary IS NOT NULL AND summary != '' ORDER BY 2 DESC LIMIT 1",
       args: [project.id]
     });
     const lastSession = lastSessionResult.rows[0];
