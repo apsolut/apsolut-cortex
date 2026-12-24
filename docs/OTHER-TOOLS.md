@@ -49,7 +49,7 @@ args = ["<path to server.js from .mcp.json>"]
 env = { APSOLUT_PROJECT_PATH = "<your project path>" }
 ```
 
-On Windows, write the paths with forward slashes. Codex loads this file only for projects you have trusted. Check it with `codex mcp list`.
+On Windows, write the paths with forward slashes. Codex loads this file only for projects you have trusted; until then `codex mcp list` leaves it out without a warning. For scripts, `codex exec --trust` does it.
 
 ### Antigravity
 
@@ -68,7 +68,7 @@ Run `node <path to server.js>` over stdio with `APSOLUT_PROJECT_PATH` set.
 
 ## Make the assistant use it
 
-Without hooks, the assistant has to be told. Add this to the project's `AGENTS.md`, or whichever instruction file your tool reads:
+Without hooks, nothing is loaded for the assistant: it has to search. In our tests Codex, Antigravity and Grok did so for a task that depended on a stored decision, even without instructions. Do not count on it, and saving needs a reminder more than searching does. Add this to the project's `AGENTS.md`, or whichever instruction file your tool reads:
 
 ```markdown
 This project has persistent memory through the apsolut-cortex MCP tools.
