@@ -928,11 +928,12 @@ async function findRelated(db, projectId, embedding) {
 }
 
 // src/agent-name.ts
+var KNOWN = ["claude-code", "codex", "antigravity", "grok"];
 function agentLabel(clientName) {
   if (typeof clientName !== "string")
     return null;
   const label = clientName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32).replace(/^-+|-+$/g, "");
-  return label || null;
+  return KNOWN.find((name) => label === name || label.startsWith(`${name}-`)) ?? (label || null);
 }
 
 // src/embed.ts

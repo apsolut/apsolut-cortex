@@ -1250,6 +1250,7 @@ var init_buffer = __esm(() => {
 function agentFromTranscript(path) {
   return path && /[\\/]\.claude[\\/]projects[\\/]/.test(path) ? "claude-code" : null;
 }
+var init_agent_name = () => {};
 
 // src/embed.ts
 async function getEmbedder() {
@@ -1799,6 +1800,7 @@ async function compressSlice(args) {
 }
 var init_compress_runner = __esm(() => {
   init_db();
+  init_agent_name();
   init_embed();
   init_compress();
   init_reconcile();
