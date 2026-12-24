@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.18.1] – 2026-12-24
+
+Documentation only.
+
+### Fixed
+- The README and guides now cover Codex throughout: setup, where the key goes, what is saved and when, and what to do when a session was not saved.
+- Removed eval options that never existed (`--against`, `--db real`), and corrected the eval commands, how stuck locks clear, and what `doctor` checks.
+
 ## [0.18.0] – 2026-12-24
 
 ### Added
